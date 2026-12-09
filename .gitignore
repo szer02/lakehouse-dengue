@@ -1,0 +1,21 @@
+# Ambiente Python local (uv)
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# Databricks CLI local (binário baixado, não vai pro repo)
+.tools/
+
+# Estado local do Asset Bundle (gerado no deploy)
+.databricks/
+
+# Segredos e configurações locais: nunca versionar
+.env
+.databrickscfg
+*.token
+
+# Editor / sistema
+.vscode/
+.DS_Store
+Thumbs.db
