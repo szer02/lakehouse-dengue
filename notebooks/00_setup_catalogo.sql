@@ -20,7 +20,7 @@
 -- COMMAND ----------
 
 CREATE CATALOG IF NOT EXISTS dengue
-COMMENT 'Lakehouse de vigilância de arboviroses (InfoDengue) – projeto de Engenharia de Dados';
+COMMENT 'Lakehouse de vigilância de arboviroses (InfoDengue) – 1º projeto do nível pleno da pós em Engenharia de Dados e IA';
 
 -- COMMAND ----------
 
