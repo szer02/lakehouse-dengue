@@ -1,35 +1,58 @@
-MIT License
+USO DOS DADOS E CRÉDITOS
+========================
 
-Copyright (c) 2026 Santiago (szer02)
+Fonte
+-----
+Os dados usados neste projeto vêm do InfoDengue, sistema de alerta e
+nowcasting de arboviroses (dengue, chikungunya e zika) para os municípios
+brasileiros.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+  Site: https://info.dengue.mat.br
+  API:  https://info.dengue.mat.br/api/alertcity
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Autoria
+-------
+O InfoDengue é mantido por pesquisadores do Programa de Computação Científica
+da Fundação Oswaldo Cruz (PROCC/Fiocruz) e da Escola de Matemática Aplicada da
+Fundação Getulio Vargas (EMAp/FGV), com parceria e apoio do Ministério da
+Saúde. As notificações de casos têm origem no SINAN (Ministério da Saúde); a
+população, no IBGE; as variáveis climáticas, nas fontes indicadas pelo próprio
+InfoDengue.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Toda a autoria, propriedade e responsabilidade sobre os dados, os modelos
+(nowcasting, Rt e níveis de alerta) e as estimativas pertencem às
+instituições acima. Este repositório não é afiliado, patrocinado nem endossado
+por Fiocruz, FGV, Ministério da Saúde ou pela equipe do InfoDengue.
 
----------------------------------------------------------------------------
+Termos de uso
+-------------
+- Os dados são consultados diretamente na API pública do InfoDengue no momento
+  da execução do pipeline. Nenhum dado bruto ou tratado é redistribuído neste
+  repositório: não há arquivos de dados versionados aqui.
+- O uso é exclusivamente acadêmico e educacional, como exercício de engenharia
+  de dados em curso de pós-graduação. Não há uso comercial.
+- Os números exibidos neste repositório (README, exemplos) são ilustrativos,
+  refletem a data da consulta e não substituem os boletins oficiais. As
+  semanas mais recentes são preliminares e podem ser revisadas pela fonte.
+- Quem reutilizar este código deve consultar os termos de uso do InfoDengue e
+  citar a fonte conforme abaixo. Para redistribuir os dados, solicite
+  autorização à equipe do InfoDengue.
 
-Dados / Data
+Como citar
+----------
+Conforme indicado pelo próprio InfoDengue (https://info.dengue.mat.br/informacoes/):
 
-Esta licença cobre apenas o código deste repositório. Os dados de vigilância
-de arboviroses são produzidos pelo projeto InfoDengue (Fundação Oswaldo Cruz -
-Fiocruz e Fundação Getulio Vargas - FGV), https://info.dengue.mat.br/, e
-seguem os termos de uso da própria InfoDengue. Nenhum dado é redistribuído
-aqui: o pipeline consulta a API pública diretamente.
+  Codeço C, Coelho F, Cruz O, Oliveira S, Castro T, Bastos L.
+  Infodengue: A nowcasting system for the surveillance of arboviruses in
+  Brazil. Revue d'Épidémiologie et de Santé Publique. 2018;66(Suppl 5):S386.
+  DOI: 10.1016/j.respe.2018.05.408
 
-This license covers only the code in this repository. Arbovirus surveillance
-data are produced by the InfoDengue project (Fiocruz and FGV) and remain
-subject to InfoDengue's own terms. No data is redistributed here.
+Métodos usados nas colunas consumidas por este projeto:
+
+  Rt:          Codeço CT, Villela DAM, Coelho FC. Estimating the effective
+               reproduction number of dengue considering temperature-dependent
+               generation intervals. Epidemics. 2018;25:101-111.
+               DOI: 10.1016/j.epidem.2018.05.011
+  Nowcasting:  Bastos LS et al. A modelling approach for correcting reporting
+               delays in disease surveillance data. Statistics in Medicine.
+               2019;38(22):4363-4377. DOI: 10.1002/sim.8303
