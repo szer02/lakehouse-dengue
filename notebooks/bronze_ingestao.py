@@ -14,6 +14,8 @@
 # MAGIC | 4 | `extrair()`: baixa, **confere**, e só então grava |
 # MAGIC | 5 | loop de extração (doença x ano x capital) |
 # MAGIC | 6 | conferência da landing: recebido = esperado |
+# MAGIC | 7 | Auto Loader: landing → `dengue.bronze.<doenca>_raw` |
+# MAGIC | 8 | conferência: Bronze = landing |
 # MAGIC
 # MAGIC **API:** `https://info.dengue.mat.br/api/alertcity` (sem chave). Uma chamada devolve, para um município,
 # MAGIC uma doença e um intervalo de semanas epidemiológicas (SE), **uma linha por semana**.
@@ -310,3 +312,108 @@ for r in resumo:
     assert r["linhas_esperadas"] in (None, r["linhas_recebidas"]), (
         f"{r['ano']}: linhas recebidas != esperadas"
     )
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## 7 · Auto Loader: landing → Bronze
+# MAGIC
+# MAGIC | Opção | Por quê |
+# MAGIC |---|---|
+# MAGIC | `cloudFiles.format = json` + `multiLine = true` | cada arquivo é **um** array JSON; o Spark abre o array e gera **uma linha por semana** |
+# MAGIC | `cloudFiles.inferColumnTypes = true` | números viram número (sem isso tudo chega como texto) |
+# MAGIC | `cloudFiles.schemaLocation` | o schema inferido fica guardado no checkpoint da doença |
+# MAGIC | `cloudFiles.partitionColumns = ano,geocode` | as pastas `ano=` e `geocode=` viram colunas (o JSON não traz o geocode) |
+# MAGIC | `cloudFiles.rescuedDataColumn = dados_resgatados` | campo novo ou com tipo diferente não se perde |
+# MAGIC | `cloudFiles.allowOverwrites = true` | a InfoDengue **reestima as semanas recentes** toda semana; quando a extração regrava o mesmo arquivo, a Bronze precisa receber a nova versão |
+# MAGIC | `checkpointLocation` | um por doença, nunca compartilhado |
+# MAGIC | `trigger(availableNow=True)` | processa o que há de novo e para (modo batch incremental) |
+# MAGIC
+# MAGIC **Colunas de auditoria** (sem underscore no início): `doenca`, `ingerido_em` e `arquivo_origem`.
+# MAGIC
+# MAGIC **Grão da Bronze:** uma linha por (arquivo lido, semana). Se um arquivo for regravado, a Bronze guarda
+# MAGIC as duas versões: ela é o histórico bruto. Quem escolhe a versão vigente é a Silver (MERGE).
+
+# COMMAND ----------
+
+from pyspark.sql import functions as F
+
+stream = (
+    spark.readStream.format("cloudFiles")
+    .option("cloudFiles.format", "json")
+    .option("multiLine", "true")
+    .option("cloudFiles.inferColumnTypes", "true")
+    .option("cloudFiles.schemaLocation", f"{CHECKPOINT}/_schema")
+    .option("cloudFiles.partitionColumns", "ano,geocode")
+    .option("cloudFiles.rescuedDataColumn", "dados_resgatados")
+    .option("cloudFiles.allowOverwrites", "true")
+    .load(LANDING)
+    .withColumn("doenca", F.lit(DOENCA))
+    .withColumn("ingerido_em", F.current_timestamp())
+    .withColumn("arquivo_origem", F.col("_metadata.file_path"))
+)
+
+query = (
+    stream.writeStream.option("checkpointLocation", CHECKPOINT)
+    .trigger(availableNow=True)
+    .toTable(TABELA)
+)
+query.awaitTermination()
+
+novas = sum(p["numInputRows"] for p in query.recentProgress)
+print(f"{TABELA}: {novas} linhas novas nesta execução")
+
+# COMMENT só quando muda: cada COMMENT gera uma versão Delta, e a 2ª execução não deve gerar nenhuma
+COMENTARIO = (
+    f"Bronze InfoDengue ({DOENCA}): uma linha por arquivo lido x semana epidemiológica, "
+    "como veio da API alertcity. Fonte: InfoDengue (Fiocruz/FGV)."
+)
+if spark.catalog.getTable(TABELA).description != COMENTARIO:
+    spark.sql(f"COMMENT ON TABLE {TABELA} IS '{COMENTARIO}'")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## 8 · Conferência: Bronze = landing
+# MAGIC
+# MAGIC Para cada ano, o número de pares (capital, semana) **distintos** na Bronze tem que ser igual às linhas
+# MAGIC contadas nos arquivos da landing (Parte 6). Contamos distintos porque um arquivo regravado entra de novo.
+
+# COMMAND ----------
+
+bronze = (
+    spark.table(TABELA)
+    .groupBy("ano")
+    .agg(
+        F.count("*").alias("linhas_bronze"),
+        F.countDistinct("geocode", "SE").alias("capital_semana_distintos"),
+        F.countDistinct("arquivo_origem").alias("arquivos"),
+        F.count("dados_resgatados").alias("com_dados_resgatados"),
+    )
+)
+landing = spark.createDataFrame(
+    resumo,
+    "doenca string, ano int, arquivos int, linhas_recebidas int, linhas_esperadas int",
+).select("ano", F.col("linhas_recebidas").alias("linhas_landing"))
+
+conf_bronze = landing.join(bronze, "ano", "left").orderBy("ano")
+display(conf_bronze)
+
+for r in conf_bronze.collect():
+    assert r["capital_semana_distintos"] == r["linhas_landing"], (
+        f"{r['ano']}: Bronze tem {r['capital_semana_distintos']} pares, landing tem {r['linhas_landing']}"
+    )
+print("Bronze confere com a landing")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Reset (não roda no Job)
+# MAGIC
+# MAGIC Para recarregar a Bronze do zero, apague **a tabela e o checkpoint juntos**. Só um dos dois deixa o
+# MAGIC Auto Loader inconsistente (tabela vazia com checkpoint dizendo que já leu tudo, ou o contrário).
+# MAGIC
+# MAGIC ```python
+# MAGIC spark.sql(f"DROP TABLE IF EXISTS {TABELA}")
+# MAGIC dbutils.fs.rm(CHECKPOINT, recurse=True)
+# MAGIC ```
