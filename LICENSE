@@ -1,0 +1,63 @@
+USO DOS DADOS E CRÉDITOS
+========================
+
+Fonte
+-----
+Os dados usados neste projeto vêm do InfoDengue, sistema de alerta e
+nowcasting de arboviroses (dengue, chikungunya e zika) para os municípios
+brasileiros.
+
+  Site: https://info.dengue.mat.br
+  API:  https://info.dengue.mat.br/api/alertcity
+
+Autoria
+-------
+O InfoDengue é mantido por pesquisadores do Programa de Computação Científica
+da Fundação Oswaldo Cruz (PROCC/Fiocruz) e da Escola de Matemática Aplicada da
+Fundação Getulio Vargas (EMAp/FGV), com parceria e apoio do Ministério da
+Saúde. As notificações de casos têm origem no SINAN (Ministério da Saúde); a
+população, no IBGE; as variáveis climáticas, nas fontes indicadas pelo próprio
+InfoDengue.
+
+Toda a autoria, propriedade e responsabilidade sobre os dados, os modelos
+(nowcasting, Rt e níveis de alerta) e as estimativas pertencem às
+instituições acima. Este repositório não é afiliado, patrocinado nem endossado
+por Fiocruz, FGV, Ministério da Saúde ou pela equipe do InfoDengue.
+
+Termos de uso
+-------------
+- Os dados são consultados diretamente na API pública do InfoDengue no momento
+  da execução do pipeline. Os dados brutos (landing) e as tabelas Bronze e
+  Silver não são redistribuídos neste repositório.
+- Única exceção: docs/data/gold.json, um recorte agregado e ilustrativo das
+  tabelas Gold (fila de prioridade da última semana, casos estimados das
+  últimas 26 semanas e resumo anual por capital), usado apenas pela página de
+  gráficos em docs/, sempre exibido com crédito à fonte. Esse recorte segue
+  pertencendo ao InfoDengue e não deve ser reutilizado como base de dados.
+- O uso é exclusivamente acadêmico e educacional, como exercício de engenharia
+  de dados em curso de pós-graduação. Não há uso comercial.
+- Os números exibidos neste repositório (README, exemplos) são ilustrativos,
+  refletem a data da consulta e não substituem os boletins oficiais. As
+  semanas mais recentes são preliminares e podem ser revisadas pela fonte.
+- Quem reutilizar este código deve consultar os termos de uso do InfoDengue e
+  citar a fonte conforme abaixo. Para redistribuir os dados, solicite
+  autorização à equipe do InfoDengue.
+
+Como citar
+----------
+Conforme indicado pelo próprio InfoDengue (https://info.dengue.mat.br/informacoes/):
+
+  Codeço C, Coelho F, Cruz O, Oliveira S, Castro T, Bastos L.
+  Infodengue: A nowcasting system for the surveillance of arboviruses in
+  Brazil. Revue d'Épidémiologie et de Santé Publique. 2018;66(Suppl 5):S386.
+  DOI: 10.1016/j.respe.2018.05.408
+
+Métodos usados nas colunas consumidas por este projeto:
+
+  Rt:          Codeço CT, Villela DAM, Coelho FC. Estimating the effective
+               reproduction number of dengue considering temperature-dependent
+               generation intervals. Epidemics. 2018;25:101-111.
+               DOI: 10.1016/j.epidem.2018.05.011
+  Nowcasting:  Bastos LS et al. A modelling approach for correcting reporting
+               delays in disease surveillance data. Statistics in Medicine.
+               2019;38(22):4363-4377. DOI: 10.1002/sim.8303

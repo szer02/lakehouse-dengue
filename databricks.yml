@@ -1,0 +1,79 @@
+# Asset Bundle do lakehouse InfoDengue.
+# Deploy:  databricks bundle deploy
+# Rodar:   databricks bundle run pipeline_arboviroses
+#          databricks bundle run pipeline_arboviroses --params extrair=sim,anos=2025,2026
+#
+# Sem cluster declarado: as tasks rodam em serverless (Free Edition).
+# Nenhum segredo aqui: a autenticação vem do perfil do CLI (~/.databrickscfg), fora do repo.
+
+bundle:
+  name: lakehouse-dengue
+
+resources:
+  jobs:
+    pipeline_arboviroses:
+      name: pipeline_arboviroses
+      description: >-
+        InfoDengue (dengue e chikungunya, 27 capitais) da landing à Gold:
+        onde a doença está acelerando e onde agir agora.
+      max_concurrent_runs: 1
+
+      # Parâmetros do Job: valem para TODAS as tasks.
+      # `doenca` NÃO entra aqui: parâmetro do Job sobrepõe o base_parameters da task,
+      # e as duas tasks da Bronze passariam a carregar a mesma doença.
+      parameters:
+        - name: anos
+          default: "2025,2026"
+        - name: extrair
+          default: "nao" # "sim" baixa tudo da API de novo; "nao" processa só o que está na landing
+
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ./notebooks/00_setup_catalogo.sql
+
+        - task_key: bronze_dengue
+          depends_on:
+            - task_key: setup
+          notebook_task:
+            notebook_path: ./notebooks/bronze_ingestao.py
+            base_parameters:
+              doenca: dengue
+
+        - task_key: bronze_chikungunya
+          depends_on:
+            - task_key: setup
+          notebook_task:
+            notebook_path: ./notebooks/bronze_ingestao.py
+            base_parameters:
+              doenca: chikungunya
+
+        - task_key: silver_dengue
+          depends_on:
+            - task_key: bronze_dengue
+          notebook_task:
+            notebook_path: ./notebooks/03_silver.py
+            base_parameters:
+              doenca: dengue
+
+        # As duas doenças fazem MERGE na MESMA tabela: uma de cada vez
+        # (em paralelo daria ConcurrentAppendException).
+        - task_key: silver_chikungunya
+          depends_on:
+            - task_key: bronze_chikungunya
+            - task_key: silver_dengue
+          notebook_task:
+            notebook_path: ./notebooks/03_silver.py
+            base_parameters:
+              doenca: chikungunya
+
+        - task_key: gold
+          depends_on:
+            - task_key: silver_chikungunya
+          notebook_task:
+            notebook_path: ./notebooks/04_gold.sql
+
+targets:
+  dev:
+    mode: development
+    default: true

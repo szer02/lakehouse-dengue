@@ -1,11 +1,40 @@
 [project]
 name = "lakehouse-dengue"
 version = "0.1.0"
+description = "Lakehouse InfoDengue no Databricks: onde a dengue está acelerando e onde agir agora"
 requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
+# conexão local com o workspace (exportar_gold.py, databricks-connect)
 dev = [
     "databricks-connect>=19.4.0",
+]
+lint = [
     "ruff>=0.17.6",
 ]
+test = [
+    "pytest>=8",
+]
+
+[tool.uv]
+# `uv sync` instala tudo; o CI instala só lint + test (sem databricks-connect)
+default-groups = ["dev", "lint", "test"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".tools", ".databricks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# notebooks Databricks: spark, dbutils e display são globais do runtime;
+# markdown (# MAGIC) e SQL têm linhas longas de texto, que o formatter não quebra
+"notebooks/*.py" = ["F821", "E402", "I001", "E501"]
