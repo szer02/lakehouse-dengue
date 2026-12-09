@@ -27,8 +27,13 @@ por Fiocruz, FGV, Ministério da Saúde ou pela equipe do InfoDengue.
 Termos de uso
 -------------
 - Os dados são consultados diretamente na API pública do InfoDengue no momento
-  da execução do pipeline. Nenhum dado bruto ou tratado é redistribuído neste
-  repositório: não há arquivos de dados versionados aqui.
+  da execução do pipeline. Os dados brutos (landing) e as tabelas Bronze e
+  Silver não são redistribuídos neste repositório.
+- Única exceção: docs/data/gold.json, um recorte agregado e ilustrativo das
+  tabelas Gold (fila de prioridade da última semana, casos estimados das
+  últimas 26 semanas e resumo anual por capital), usado apenas pela página de
+  gráficos em docs/, sempre exibido com crédito à fonte. Esse recorte segue
+  pertencendo ao InfoDengue e não deve ser reutilizado como base de dados.
 - O uso é exclusivamente acadêmico e educacional, como exercício de engenharia
   de dados em curso de pós-graduação. Não há uso comercial.
 - Os números exibidos neste repositório (README, exemplos) são ilustrativos,
