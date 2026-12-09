@@ -12,8 +12,9 @@
 # MAGIC | 2 | grão e escopo: o que entra e o que fica de fora, com contagens |
 # MAGIC | 3 | tipos: Bronze (texto/JSON) → tipos do contrato |
 # MAGIC | 4 | versão: `versao_modelo` + hash das colunas de valor; dedupe da origem |
-# MAGIC | 5 | MERGE |
-# MAGIC | 6 | conferências: Silver = Bronze, e 2ª execução com 0 linhas alteradas |
+# MAGIC | 5 | qualidade: regras, violações contadas e decisão (falhar, remover, marcar) |
+# MAGIC | 6 | MERGE |
+# MAGIC | 7 | conferências: Silver + rejeitadas = Bronze, e 2ª execução com 0 linhas alteradas |
 # MAGIC
 # MAGIC **Grão:** uma linha por **doença x município (geocode) x semana epidemiológica**.
 # MAGIC **Chave:** `(doenca, geocode, semana_epi)`.
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS {SILVER} (
   umid_min           DOUBLE             COMMENT 'Umidade relativa mínima média da semana (%)',
   umid_med           DOUBLE             COMMENT 'Umidade relativa média da semana (%)',
   umid_max           DOUBLE             COMMENT 'Umidade relativa máxima média da semana (%)',
+  semana_consolidada BOOLEAN            COMMENT 'Regra R5: false enquanto o nowcasting ainda ajusta a semana (intervalo min-max aberto)',
   versao_modelo      DATE               COMMENT 'Data em que a InfoDengue recalculou a linha (versão da fonte)',
   hash_valores       STRING             COMMENT 'sha2-256 das colunas de valor; muda quando a fonte revisa a linha',
   ingerido_em        TIMESTAMP          COMMENT 'Quando a linha entrou na Bronze (auditoria)',
@@ -133,7 +135,7 @@ display(escopo)
 # MAGIC - `SE` (AAAASS) é quebrada em `ano_epi` e `semana`.
 # MAGIC - `uf` sai dos 2 primeiros dígitos do geocode (código IBGE da UF).
 # MAGIC
-# MAGIC `try_cast` não derruba o notebook: um valor que não converte vira nulo, e a Etapa 5 conta esses casos.
+# MAGIC `try_cast` não derruba o notebook: um valor que não converte vira nulo (no perfil de 09/12/2026: 0 casos).
 
 # COMMAND ----------
 
@@ -234,7 +236,127 @@ print(f"origem: {bronze.count()} linhas na Bronze → {origem.count()} após ded
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## 5 · MERGE
+# MAGIC ## 5 · Qualidade do dado
+# MAGIC
+# MAGIC Regras escritas **olhando o dado** (perfil feito em 09/12/2026 sobre as 5.400 linhas). Cada regra conta
+# MAGIC as violações e tem uma decisão:
+# MAGIC
+# MAGIC | # | Regra | Por quê | Decisão |
+# MAGIC |---|---|---|---|
+# MAGIC | R1 | chave `(doenca, geocode, semana_epi)` não nula e sem duplicata | sem chave única o MERGE corrompe a Silver | **falhar** o Job |
+# MAGIC | R2 | semana válida: `semana` entre 1 e 53, `data_inicio_semana` é domingo e **não está no futuro** | erro aqui é bug de conversão (fuso, milissegundos), não dado ruim | **falhar** o Job |
+# MAGIC | R3 | valores não negativos: `casos`, `casos_estimados`, `incidencia_100k` ≥ 0 e `populacao` > 0 | contagem negativa não existe; uma linha assim é erro da fonte | **remover**: vai para `casos_semanais_rejeitados` com o motivo |
+# MAGIC | R4 | coerência do modelo: `casos_estimados_min ≤ casos_estimados ≤ casos_estimados_max`, `nivel_alerta` de 1 a 4, `prob_rt_maior_1` de 0 a 1 | estimativa fora do próprio intervalo não serve para decidir | **remover** (quarentena) |
+# MAGIC | R5 | semana consolidada: `casos_estimados_min = casos_estimados_max` | nas ~10 semanas mais recentes o nowcasting ainda está ajustando: o número **vai mudar** | **marcar** em `semana_consolidada` (a linha entra; a Gold sabe que é provisória) |
+# MAGIC
+# MAGIC R5 não é erro: é uma característica do dado que quem decide precisa enxergar. No perfil, 267 linhas de
+# MAGIC dengue e 198 de chikungunya tinham o intervalo aberto, todas a partir da SE 202638.
+
+# COMMAND ----------
+
+REJEITADAS = f"{CATALOGO}.silver.casos_semanais_rejeitados"
+
+r1_nula = (
+    F.col("doenca").isNull() | F.col("geocode").isNull() | F.col("semana_epi").isNull()
+)
+r2_invalida = (
+    ~F.col("semana").between(1, 53)
+    | (F.dayofweek("data_inicio_semana") != 1)  # 1 = domingo
+    | (F.col("data_inicio_semana") > F.current_date())
+)
+r3_negativa = (
+    (F.col("casos") < 0)
+    | (F.col("casos_estimados") < 0)
+    | (F.col("incidencia_100k") < 0)
+    | (F.col("populacao") <= 0)
+)
+r4_incoerente = (
+    (F.col("casos_estimados") < F.col("casos_estimados_min"))
+    | (F.col("casos_estimados") > F.col("casos_estimados_max"))
+    | ~F.col("nivel_alerta").between(1, 4)
+    | ~F.col("prob_rt_maior_1").between(0, 1)
+)
+r5_aberta = F.col("casos_estimados_min") != F.col("casos_estimados_max")
+
+violacoes = (
+    origem.agg(
+        F.count_if(r1_nula).alias("r1_chave_nula"),
+        (F.count("*") - F.countDistinct(*CHAVE)).alias("r1_chave_duplicada"),
+        F.count_if(r2_invalida).alias("r2_semana_invalida"),
+        F.count_if(r3_negativa).alias("r3_valor_negativo"),
+        F.count_if(r4_incoerente).alias("r4_modelo_incoerente"),
+        F.count_if(r5_aberta).alias("r5_semana_em_consolidacao"),
+        F.count("*").alias("linhas_avaliadas"),
+    )
+    .collect()[0]
+    .asDict()
+)
+
+display(
+    spark.createDataFrame(
+        [
+            ("R1", "chave nula", violacoes["r1_chave_nula"], "falhar"),
+            ("R1", "chave duplicada", violacoes["r1_chave_duplicada"], "falhar"),
+            (
+                "R2",
+                "semana inválida ou no futuro",
+                violacoes["r2_semana_invalida"],
+                "falhar",
+            ),
+            ("R3", "valor negativo", violacoes["r3_valor_negativo"], "remover"),
+            (
+                "R4",
+                "estimativa incoerente",
+                violacoes["r4_modelo_incoerente"],
+                "remover",
+            ),
+            (
+                "R5",
+                "semana em consolidação",
+                violacoes["r5_semana_em_consolidacao"],
+                "marcar",
+            ),
+        ],
+        "regra string, descricao string, violacoes long, decisao string",
+    )
+)
+
+# Decisão "falhar": para tudo antes de tocar a Silver
+if (
+    violacoes["r1_chave_nula"]
+    or violacoes["r1_chave_duplicada"]
+    or violacoes["r2_semana_invalida"]
+):
+    raise ValueError(f"Regra de qualidade bloqueante violada ({DOENCA}): {violacoes}")
+
+# Decisão "remover": quarentena com o motivo (substitui só as linhas desta doença)
+motivo = F.when(r3_negativa, "R3 valor negativo").when(
+    r4_incoerente, "R4 estimativa incoerente"
+)
+rejeitadas = (
+    origem.withColumn("motivo", motivo)
+    .filter(F.col("motivo").isNotNull())
+    .withColumn("rejeitado_em", F.current_timestamp())
+)
+n_rejeitadas = rejeitadas.count()
+existe = spark.catalog.tableExists(REJEITADAS)
+if n_rejeitadas or (
+    existe and spark.table(REJEITADAS).filter(F.col("doenca") == DOENCA).count()
+):
+    (
+        rejeitadas.write.mode("overwrite")
+        .option("replaceWhere", f"doenca = '{DOENCA}'")
+        .saveAsTable(REJEITADAS)
+    )
+print(f"rejeitadas (quarentena): {n_rejeitadas}")
+
+# Decisão "marcar": a linha entra com a flag
+origem = origem.filter(motivo.isNull()).withColumn("semana_consolidada", ~r5_aberta)
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## 6 · MERGE
 # MAGIC
 # MAGIC O `ON` fixa `t.doenca = '<doenca>'`: cada execução só enxerga as linhas da sua doença.
 
@@ -259,9 +381,9 @@ print(metricas)
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## 6 · Conferências
+# MAGIC ## 7 · Conferências
 # MAGIC
-# MAGIC 1. **Silver = Bronze:** linhas da doença na Silver = chaves distintas na Bronze.
+# MAGIC 1. **Silver + rejeitadas = Bronze:** linhas da doença na Silver mais as da quarentena = chaves distintas na Bronze.
 # MAGIC 2. **Idempotência:** rodando o notebook de novo sem dado novo, o MERGE altera **0** linhas
 # MAGIC    (`num_affected_rows = 0`). O histórico abaixo mostra as métricas de cada MERGE.
 
@@ -272,10 +394,13 @@ conf = {
     "doenca": DOENCA,
     "chaves_bronze": bronze.select("geocode", "SE").distinct().count(),
     "linhas_silver": silver_doenca.count(),
+    "rejeitadas": n_rejeitadas,
     "chaves_silver": silver_doenca.select(*CHAVE).distinct().count(),
 }
 print(conf)
-assert conf["linhas_silver"] == conf["chaves_bronze"], "Silver não confere com a Bronze"
+assert conf["linhas_silver"] + conf["rejeitadas"] == conf["chaves_bronze"], (
+    "Silver + rejeitadas não confere com a Bronze"
+)
 assert conf["linhas_silver"] == conf["chaves_silver"], "chave duplicada na Silver"
 
 display(
