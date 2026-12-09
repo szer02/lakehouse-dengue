@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onde a dengue está acelerando e onde agir agora · Lakehouse Dengue</title>
+<meta name="description" content="Onde a dengue e a chikungunya estão acelerando nas 27 capitais e onde é preciso agir agora, a partir das tabelas Gold do lakehouse InfoDengue no Databricks.">
+<script>
+  // Aplica o tema salvo antes de pintar a página (evita piscar)
+  (function () {
+    const t = localStorage.getItem("tema");
+    if (t === "claro" || t === "escuro") document.documentElement.dataset.theme = t === "escuro" ? "dark" : "light";
+  })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface-1: #ffffff;
+    --surface-2: #f3f3f3;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --muted-mark: #c2c2c2;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --series-4: #f2a600;
+    --status-good: #0aac23;
+    --status-warning: #fbb315;
+    --status-serious: #f18a59;
+    --status-critical: #dc3c3d;
+    --on-status: #ffffff;
+    --on-warning: #0b0b0b;
+    --selected: rgba(37, 125, 224, 0.10);
+    --border-strong: rgba(11, 11, 11, 0.18);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10); --muted-mark: #474747;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+      --selected: rgba(51, 140, 237, 0.16);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10); --muted-mark: #474747;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --selected: rgba(51, 140, 237, 0.16);
+    --border-strong: rgba(255, 255, 255, 0.20);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .marca { color: var(--text-secondary); font-size: 13px; }
+  .pergunta-rotulo { color: var(--series-1); font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; margin: 22px 0 2px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; max-width: 900px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--text-secondary); margin: 0 0 14px; }
+  a { color: var(--series-1); }
+  .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 18px 0 16px; }
+  .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .seg button {
+    font: inherit; border: 0; background: transparent; color: var(--text-secondary);
+    padding: 6px 14px; cursor: pointer; transition: background .15s ease, color .15s ease;
+  }
+  .seg button + button { border-left: 1px solid var(--border-strong); }
+  .seg button:hover:not([aria-pressed="true"]) { background: var(--surface-2); color: var(--text-primary); }
+  .seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); font-weight: 600; }
+  button:focus-visible, select:focus-visible, tr:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+  select {
+    font: inherit; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 10px; cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  select:hover { border-color: var(--series-1); box-shadow: 0 0 0 3px var(--selected); }
+  label.f { color: var(--text-secondary); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 12px;
+    padding: 20px; margin-bottom: 20px; box-shadow: var(--shadow);
+    transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease;
+  }
+  .card:hover { box-shadow: var(--shadow-hover); border-color: var(--axis); }
+  .resumo { font-size: 17px; line-height: 1.6; border-left: 4px solid var(--status-serious); }
+  .resumo p { margin: 0 0 6px; }
+  .resumo .tag { margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .tile {
+    background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px 20px;
+    border-top: 4px solid var(--series-1); box-shadow: var(--shadow);
+    transition: box-shadow .2s ease, transform .2s ease;
+  }
+  .tile:nth-child(2) { border-top-color: var(--series-2); }
+  .tile:nth-child(3) { border-top-color: var(--status-serious); }
+  .tile:hover { box-shadow: var(--shadow-hover); transform: translateY(-3px); }
+  .tile .v { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .tile .l { color: var(--text-secondary); font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } h1 { font-size: 24px; } }
+  .chart-box { position: relative; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr.clicavel { cursor: pointer; }
+  tbody tr { transition: background .15s ease, box-shadow .15s ease; }
+  tbody tr.clicavel:hover { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--series-1); }
+  tbody tr[aria-selected="true"] { background: var(--selected); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+    padding: 1px 10px 1px 8px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .9; }
+  .chip.n1 { background: var(--status-good); color: var(--on-status); }
+  .chip.n2 { background: var(--status-warning); color: var(--on-warning); }
+  .chip.n3 { background: var(--status-serious); color: var(--on-warning); }
+  .chip.n4 { background: var(--status-critical); color: var(--on-status); }
+  .tag { font-size: 12px; color: var(--text-secondary); }
+  .dica {
+    display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px;
+    border-radius: 50%; border: 1px solid var(--axis); color: var(--text-secondary);
+    font-size: 11px; font-weight: 700; cursor: help; position: relative; vertical-align: middle;
+    background: transparent; padding: 0; font-family: inherit;
+  }
+  .dica:hover { border-color: var(--series-1); color: var(--series-1); }
+  .dica .bolha {
+    display: none; position: absolute; z-index: 10; top: 22px; left: 50%; transform: translateX(-50%);
+    width: 260px; background: var(--text-primary); color: var(--surface-1); text-align: left;
+    font-size: 13px; font-weight: 400; line-height: 1.45; padding: 10px 12px; border-radius: 8px;
+    text-transform: none; letter-spacing: 0;
+  }
+  .dica:hover .bolha, .dica:focus .bolha { display: block; }
+  th .dica .bolha { left: auto; right: -8px; transform: none; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+  summary:hover { color: var(--series-1); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .tile:hover { transform: none; } }
+  .empty { color: var(--text-secondary); padding: 12px 0; }
+  .detalhe-topo { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .detalhe-frase { font-size: 16px; line-height: 1.6; margin: 6px 0 12px; }
+  .glossario { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; }
+  .glossario dt { font-weight: 600; }
+  .glossario dd { margin: 0 0 4px; color: var(--text-secondary); font-size: 14px; }
+  footer { color: var(--text-secondary); font-size: 13px; margin-top: 28px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="topo">
+    <span class="marca">Lakehouse Dengue · 27 capitais · dados InfoDengue (Fiocruz/FGV)</span>
+    <div class="seg" id="filtro-tema" role="group" aria-label="Tema da página">
+      <button type="button" data-tema="sistema" aria-pressed="true">Automático</button>
+      <button type="button" data-tema="claro" aria-pressed="false">Claro</button>
+      <button type="button" data-tema="escuro" aria-pressed="false">Escuro</button>
+    </div>
+  </div>
+
+  <header>
+    <p class="pergunta-rotulo">Pergunta</p>
+    <h1>Onde a dengue (e a chikungunya) está acelerando e onde é preciso agir agora?</h1>
+    <p class="sub" id="semana-rotulo"></p>
+  </header>
+
+  <div class="filters" role="group" aria-label="Filtros">
+    <div class="seg" id="filtro-doenca" role="group" aria-label="Doença">
+      <button type="button" data-doenca="dengue" aria-pressed="true">Dengue</button>
+      <button type="button" data-doenca="chikungunya" aria-pressed="false">Chikungunya</button>
+    </div>
+    <label class="f">Região
+      <select id="filtro-regiao">
+        <option value="">Brasil (27 capitais)</option>
+        <option>Norte</option><option>Nordeste</option><option>Centro-Oeste</option><option>Sudeste</option><option>Sul</option>
+      </select>
+    </label>
+  </div>
+
+  <section class="card resumo" aria-labelledby="h-resposta" aria-live="polite">
+    <h2 id="h-resposta">Resposta em uma frase</h2>
+    <div id="resumo"></div>
+  </section>
+
+  <section class="tiles" aria-label="Números da semana">
+    <div class="tile"><div class="v" id="t-acao">–</div><div class="l">capitais que pedem ação agora</div></div>
+    <div class="tile"><div class="v" id="t-acel">–</div><div class="l">capitais com casos acelerando
+      <button class="dica" type="button" aria-label="O que é acelerando">?<span class="bolha">Os casos das últimas 4 semanas cresceram mais de 20% em relação às 4 semanas anteriores, e cada pessoa doente está transmitindo para mais de uma (Rt acima de 1).</span></button></div></div>
+    <div class="tile"><div class="v" id="t-alerta">–</div><div class="l">capitais em alerta laranja ou vermelho
+      <button class="dica" type="button" aria-label="O que é o alerta">?<span class="bolha">Nível de alerta oficial calculado pelo InfoDengue: verde (situação controlada), amarelo (atenção), laranja (transmissão sustentada) e vermelho (epidemia).</span></button></div></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-fila">
+    <h2 id="h-fila">Fila de prioridade da semana</h2>
+    <p class="sub">Quem vem primeiro: o alerta oficial mais alto, depois quem está acelerando, depois o tamanho do problema na população.
+      <strong>Clique numa capital</strong> para ver o detalhe.</p>
+    <div id="fila"></div>
+    <details>
+      <summary>Ver todas as capitais da região</summary>
+      <div id="fila-completa"></div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="h-detalhe" id="detalhe">
+    <div class="detalhe-topo">
+      <div>
+        <h2 id="h-detalhe">Detalhe da capital</h2>
+        <p class="tag">Casos estimados por semana nas últimas 26 semanas. Trecho tracejado: número ainda provisório.</p>
+      </div>
+      <label class="f">Capital <select id="sel-capital"></select></label>
+    </div>
+    <p class="detalhe-frase" id="detalhe-frase" aria-live="polite"></p>
+    <div class="chart-box" style="height:300px"><canvas id="c-detalhe" role="img" aria-label="Casos estimados por semana da capital escolhida"></canvas></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="h-var">
+      <h2 id="h-var">Quem está crescendo mais</h2>
+      <p class="sub">Variação dos casos nas últimas 4 semanas, contra as 4 anteriores. Em azul, as capitais acelerando. Clique numa barra para ver o detalhe.</p>
+      <div class="chart-box" id="box-var" style="height:620px"><canvas id="c-var" role="img" aria-label="Barras da variação percentual de 4 semanas por capital"></canvas></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-serie">
+      <h2 id="h-serie">As 4 primeiras da fila, lado a lado</h2>
+      <p class="sub">Casos estimados por semana. Linha tracejada: semana ainda em consolidação.</p>
+      <div class="chart-box" style="height:360px"><canvas id="c-serie" role="img" aria-label="Linhas de casos estimados por semana das quatro capitais prioritárias"></canvas></div>
+      <details>
+        <summary>Ver tabela</summary>
+        <div id="serie-tabela"></div>
+      </details>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-anual">
+    <h2 id="h-anual">Peso acumulado no ano</h2>
+    <p class="sub" id="anual-sub"></p>
+    <div class="chart-box" id="box-anual" style="height:640px"><canvas id="c-anual" role="img" aria-label="Barras de incidência acumulada por capital em cada ano"></canvas></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-glossario">
+    <h2 id="h-glossario">Como ler esta página</h2>
+    <dl class="glossario">
+      <div><dt>Casos estimados</dt><dd>Os casos notificados demoram a chegar ao sistema. O InfoDengue estima quantos casos a semana vai ter de verdade; nas semanas mais recentes esse número ainda pode mudar.</dd></div>
+      <div><dt>Incidência por 100 mil</dt><dd>Casos para cada 100 mil moradores. Permite comparar uma capital grande com uma pequena.</dd></div>
+      <div><dt>Rt (taxa de transmissão)</dt><dd>Quantas pessoas cada doente infecta. Acima de 1, a doença está se espalhando; abaixo de 1, está recuando.</dd></div>
+      <div><dt>Nível de alerta</dt><dd>Verde: controlado. Amarelo: atenção. Laranja: transmissão sustentada, agir agora. Vermelho: epidemia, resposta imediata.</dd></div>
+      <div><dt>Acelerando</dt><dd>Casos das últimas 4 semanas mais de 20% acima das 4 anteriores, com Rt acima de 1.</dd></div>
+      <div><dt>Semana epidemiológica (SE)</dt><dd>Semana de domingo a sábado usada pela vigilância em saúde. "SE 47/2026" é a 47ª semana de 2026.</dd></div>
+    </dl>
+  </section>
+
+  <footer>
+    <p><strong>Fonte dos dados:</strong> <a href="https://info.dengue.mat.br">InfoDengue</a>, mantido pelo PROCC/Fiocruz e pela EMAp/FGV,
+      com apoio do Ministério da Saúde. Codeço C. et al. <em>Infodengue: A nowcasting system for the surveillance of arboviruses in Brazil</em>.
+      Rev Epidemiol Sante Publique 2018;66(S5):S386. <a href="https://doi.org/10.1016/j.respe.2018.05.408">doi:10.1016/j.respe.2018.05.408</a></p>
+    <p>Recorte agregado e ilustrativo das tabelas Gold, para fins acadêmicos; não substitui os boletins oficiais.
+      Projeto não afiliado às instituições citadas. Código e decisões no <a href="https://github.com/szer02/lakehouse-dengue">repositório</a>.</p>
+    <p id="gerado-em"></p>
+  </footer>
+</main>
+
+<script>
+(async function () {
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmt = new Intl.NumberFormat("pt-BR");
+  const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const fmtPct = (v) => `${v > 0 ? "+" : ""}${fmt1.format(v)}%`;
+  const fmtRt = (v) => (v == null ? "–" : v.toFixed(2).replace(".", ","));
+  const semanaTxt = (se) => `SE ${se % 100}/${Math.floor(se / 100)}`;
+  const dataTxt = (iso) => iso.split("-").reverse().join("/");
+  const lista = (nomes) => (nomes.length <= 1 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`);
+  const REGIAO = {
+    AC: "Norte", AM: "Norte", AP: "Norte", PA: "Norte", RO: "Norte", RR: "Norte", TO: "Norte",
+    AL: "Nordeste", BA: "Nordeste", CE: "Nordeste", MA: "Nordeste", PB: "Nordeste", PE: "Nordeste", PI: "Nordeste", RN: "Nordeste", SE: "Nordeste",
+    DF: "Centro-Oeste", GO: "Centro-Oeste", MS: "Centro-Oeste", MT: "Centro-Oeste",
+    ES: "Sudeste", MG: "Sudeste", RJ: "Sudeste", SP: "Sudeste",
+    PR: "Sul", RS: "Sul", SC: "Sul",
+  };
+
+  const dados = await (await fetch("data/gold.json")).json();
+  const estado = { doenca: "dengue", regiao: "", capital: null };
+  const charts = {};
+  const nomeDoenca = () => (estado.doenca === "dengue" ? "dengue" : "chikungunya");
+
+  function el(tag, attrs = {}, texto) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  const txt = (s) => document.createTextNode(s);
+  const forte = (s) => el("strong", {}, s);
+
+  function filaAtual() {
+    return dados.prioridade.filter((r) => r.doenca === estado.doenca && (!estado.regiao || REGIAO[r.uf] === estado.regiao));
+  }
+  const pedeAcao = (r) => r.nivel_alerta >= 3 || r.acelerando;
+
+  // ---------- tema ----------
+  function aplicarTema(t) {
+    if (t === "sistema") { delete document.documentElement.dataset.theme; localStorage.removeItem("tema"); }
+    else { document.documentElement.dataset.theme = t === "escuro" ? "dark" : "light"; localStorage.setItem("tema", t); }
+    document.querySelectorAll("#filtro-tema button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tema === t)));
+    renderGraficos();
+  }
+
+  // ---------- textos ----------
+  function renderResumo(fila) {
+    const u = dados.ultima_semana;
+    const ini = new Date(u.data_inicio_semana + "T00:00:00");
+    const fim = new Date(ini); fim.setDate(ini.getDate() + 6);
+    const d = (x) => x.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+    document.getElementById("semana-rotulo").textContent =
+      `Última semana publicada: ${semanaTxt(u.semana_epi)}, de ${d(ini)} a ${d(fim)}/${fim.getFullYear()}.`;
+
+    const lugar = estado.regiao ? `no ${estado.regiao}` : "nas capitais";
+    const imediata = fila.filter((r) => r.nivel_alerta >= 3);
+    const atencao = fila.filter((r) => r.nivel_alerta < 3 && r.acelerando);
+    const box = document.getElementById("resumo");
+    box.replaceChildren();
+    const p1 = el("p");
+    if (imediata.length) {
+      p1.append(txt(`Nesta semana, ${imediata.length === 1 ? "1 capital pede" : `${imediata.length} capitais pedem`} ação imediata contra a ${nomeDoenca()} ${lugar}: `),
+        forte(lista(imediata.map((r) => r.municipio))), txt("."));
+    } else {
+      p1.append(txt(`Nesta semana, nenhuma capital está em alerta laranja ou vermelho para ${nomeDoenca()} ${lugar}.`));
+    }
+    box.appendChild(p1);
+    const p2 = el("p");
+    if (atencao.length) {
+      p2.append(txt(`${atencao.length === 1 ? "Outra capital está" : `Outras ${atencao.length} estão`} com os casos acelerando e merece${atencao.length === 1 ? "" : "m"} atenção: `),
+        forte(lista(atencao.map((r) => r.municipio))), txt("."));
+    } else {
+      p2.append(txt(imediata.length ? "Fora essas, nenhuma outra capital está com os casos acelerando." : "Nenhuma capital está com os casos acelerando."));
+    }
+    box.appendChild(p2);
+    box.appendChild(el("p", { class: "tag" }, "Os números das semanas mais recentes ainda são provisórios e podem subir."));
+
+    document.getElementById("t-acao").textContent = fila.filter(pedeAcao).length;
+    document.getElementById("t-acel").textContent = fila.filter((r) => r.acelerando).length;
+    document.getElementById("t-alerta").textContent = imediata.length;
+  }
+
+  function dica(texto) {
+    const b = el("button", { class: "dica", type: "button", "aria-label": "Explicação" }, "?");
+    b.appendChild(el("span", { class: "bolha" }, texto));
+    return b;
+  }
+
+  function tabelaFila(linhas) {
+    if (!linhas.length) return el("p", { class: "empty" }, "Nenhuma capital pede ação nesta semana.");
+    const t = el("table");
+    const h = el("tr");
+    const cols = [
+      ["#", "n"], ["Capital", ""], ["Alerta", "", "Nível oficial do InfoDengue: verde, amarelo, laranja ou vermelho."],
+      ["Acelerando", "", "Casos +20% em 4 semanas e Rt acima de 1."],
+      ["Variação 4 sem.", "n", "Casos das últimas 4 semanas comparados com as 4 anteriores."],
+      ["Casos na semana", "n", "Casos estimados na última semana (corrige o atraso de notificação)."],
+      ["Por 100 mil hab.", "n", "Casos para cada 100 mil moradores: permite comparar capitais de tamanhos diferentes."],
+      ["Rt", "n", "Quantas pessoas cada doente infecta. Acima de 1: a doença está se espalhando."],
+    ];
+    for (const [c, k, d] of cols) { const th = el("th", k ? { class: k } : {}, c); if (d) th.appendChild(dica(d)); h.appendChild(th); }
+    t.appendChild(el("thead")).appendChild(h);
+    const b = t.appendChild(el("tbody"));
+    for (const r of linhas) {
+      const tr = el("tr", { class: "clicavel", tabindex: "0", "aria-selected": String(r.geocode === estado.capital) });
+      tr.dataset.geocode = r.geocode;
+      tr.appendChild(el("td", { class: "n" }, r.posicao));
+      tr.appendChild(el("td", {}, `${r.municipio} (${r.uf})`));
+      const tdA = el("td");
+      tdA.appendChild(el("span", { class: `chip n${r.nivel_alerta}` }, r.acao.split(":")[0]));
+      tdA.appendChild(txt(" " + r.acao.split(": ")[1]));
+      tr.appendChild(tdA);
+      tr.appendChild(el("td", {}, r.acelerando ? "sim" : "não"));
+      tr.appendChild(el("td", { class: "n" }, r.variacao_4s_pct == null ? "–" : fmtPct(r.variacao_4s_pct)));
+      tr.appendChild(el("td", { class: "n" }, fmt.format(r.casos_estimados)));
+      tr.appendChild(el("td", { class: "n" }, fmt1.format(r.incidencia_100k)));
+      tr.appendChild(el("td", { class: "n" }, fmtRt(r.rt)));
+      const escolher = () => selecionar(r.geocode, true);
+      tr.addEventListener("click", escolher);
+      tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); escolher(); } });
+      b.appendChild(tr);
+    }
+    return t;
+  }
+
+  function renderTabelas(fila) {
+    document.getElementById("fila").replaceChildren(tabelaFila(fila.filter(pedeAcao)));
+    document.getElementById("fila-completa").replaceChildren(tabelaFila(fila));
+  }
+
+  // ---------- detalhe ----------
+  function fraseDetalhe(r) {
+    const f = document.getElementById("detalhe-frase");
+    f.replaceChildren();
+    const sit = { 1: "situação controlada (alerta verde)", 2: "atenção (alerta amarelo)", 3: "transmissão sustentada (alerta laranja)", 4: "epidemia (alerta vermelho)" }[r.nivel_alerta];
+    f.append(forte(`${r.municipio} (${r.uf})`), txt(` está em ${sit}, na posição ${r.posicao} da fila nacional. `));
+    if (r.variacao_4s_pct != null) {
+      f.append(txt(`Nas últimas 4 semanas os casos de ${nomeDoenca()} ${r.variacao_4s_pct >= 0 ? "subiram" : "caíram"} `),
+        forte(`${fmt1.format(Math.abs(r.variacao_4s_pct))}%`), txt(" em relação às 4 anteriores. "));
+    }
+    if (r.rt != null) {
+      f.append(txt(`Cada pessoa doente está transmitindo para cerca de ${fmtRt(r.rt)} pessoa${r.rt >= 1.995 ? "s" : ""}, `),
+        txt(r.rt > 1 ? "ou seja, a doença está se espalhando. " : "ou seja, a transmissão está recuando. "));
+    }
+    f.append(txt(`Na última semana foram ${fmt.format(r.casos_estimados)} casos estimados (${fmt1.format(r.incidencia_100k)} por 100 mil habitantes).`));
+    f.append(txt(r.nivel_alerta >= 3 ? " Recomendação: agir agora." : r.acelerando ? " Recomendação: reforçar a vigilância, os casos estão acelerando." : " Recomendação: seguir monitorando."));
+  }
+
+  function selecionar(geocode, rolar) {
+    estado.capital = geocode;
+    document.getElementById("sel-capital").value = String(geocode);
+    document.querySelectorAll("tbody tr.clicavel").forEach((tr) => tr.setAttribute("aria-selected", String(Number(tr.dataset.geocode) === geocode)));
+    renderDetalhe();
+    if (rolar) document.getElementById("detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function serieDe(geocode) {
+    const s = dados.serie.filter((r) => r.doenca === estado.doenca && r.geocode === geocode);
+    return s.sort((a, b) => a.semana_epi - b.semana_epi);
+  }
+
+  function linhaProvisoria(pts) {
+    return { borderDash: (c) => (pts[c.p1DataIndex] && !pts[c.p1DataIndex].semana_consolidada ? [5, 4] : undefined) };
+  }
+
+  function renderDetalhe() {
+    const fila = filaAtual();
+    const r = fila.find((x) => x.geocode === estado.capital);
+    if (!r) return;
+    fraseDetalhe(r);
+    const pts = serieDe(r.geocode);
+    if (charts.detalhe) charts.detalhe.destroy();
+    charts.detalhe = new Chart(document.getElementById("c-detalhe"), {
+      type: "line",
+      data: {
+        labels: pts.map((p) => semanaTxt(p.semana_epi)),
+        datasets: [{
+          label: r.municipio, data: pts.map((p) => p.casos_estimados),
+          borderColor: css("--series-1"), backgroundColor: css("--series-1"), borderWidth: 2,
+          pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css("--surface-1"),
+          segment: linhaProvisoria(pts), tension: 0.25,
+        }],
+      },
+      options: {
+        maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: {
+            title: (c) => `${c[0].label} (início ${dataTxt(pts[c[0].dataIndex].data_inicio_semana)})`,
+            label: (c) => `${fmt.format(c.raw)} casos estimados${pts[c.dataIndex].semana_consolidada ? "" : " (provisório)"}`,
+          } },
+        },
+        scales: eixos(),
+      },
+    });
+  }
+
+  function eixos() {
+    return {
+      x: { grid: { display: false }, border: { color: css("--axis") }, ticks: { maxTicksLimit: 7, maxRotation: 0, color: css("--text-secondary") } },
+      y: { beginAtZero: true, grid: { color: css("--grid") }, border: { display: false }, ticks: { callback: (v) => fmt.format(v), color: css("--text-secondary") } },
+    };
+  }
+
+  function preencherSelect(fila) {
+    const s = document.getElementById("sel-capital");
+    s.replaceChildren(...[...fila].sort((a, b) => a.municipio.localeCompare(b.municipio, "pt-BR"))
+      .map((r) => el("option", { value: String(r.geocode) }, `${r.municipio} (${r.uf})`)));
+    if (!fila.some((r) => r.geocode === estado.capital)) estado.capital = fila[0]?.geocode ?? null;
+    if (estado.capital != null) s.value = String(estado.capital);
+  }
+
+  // Rótulo direto no fim de cada linha (identidade nunca só pela cor)
+  const rotuloFinal = {
+    id: "rotuloFinal",
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillStyle = css("--text-primary");
+      ctx.textBaseline = "middle";
+      const usados = [];
+      chart.data.datasets.forEach((ds, i) => {
+        const meta = chart.getDatasetMeta(i);
+        if (meta.hidden) return;
+        const p = meta.data[meta.data.length - 1];
+        if (!p) return;
+        let y = p.y;
+        while (usados.some((u) => Math.abs(u - y) < 14)) y += 14;
+        usados.push(y);
+        ctx.fillText(ds.label, p.x + 8, y);
+      });
+      ctx.restore();
+    },
+  };
+
+  // ---------- gráficos ----------
+  function renderGraficos() {
+    Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    Chart.defaults.color = css("--text-secondary");
+    Chart.defaults.borderColor = css("--grid");
+    for (const k of ["var", "serie", "anual"]) if (charts[k]) charts[k].destroy();
+    const fila = filaAtual();
+
+    // Quem está crescendo mais
+    const porVar = fila.filter((r) => r.variacao_4s_pct != null).sort((a, b) => b.variacao_4s_pct - a.variacao_4s_pct);
+    document.getElementById("box-var").style.height = `${Math.max(200, porVar.length * 22 + 40)}px`;
+    charts.var = new Chart(document.getElementById("c-var"), {
+      type: "bar",
+      data: {
+        labels: porVar.map((r) => `${r.municipio} (${r.uf})`),
+        datasets: [{
+          label: "Variação 4 semanas (%)", data: porVar.map((r) => r.variacao_4s_pct),
+          backgroundColor: porVar.map((r) => (r.acelerando ? css("--series-1") : css("--muted-mark"))),
+          borderRadius: 4, borderSkipped: "start", barPercentage: 0.8, categoryPercentage: 0.9,
+        }],
+      },
+      options: {
+        indexAxis: "y", maintainAspectRatio: false, animation: false,
+        onClick: (_e, els) => { if (els.length) selecionar(porVar[els[0].index].geocode, true); },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: {
+            label: (c) => `${fmtPct(c.raw)} nas últimas 4 semanas`,
+            afterLabel: (c) => { const r = porVar[c.dataIndex]; return [`Rt ${fmtRt(r.rt)}${r.acelerando ? " · acelerando" : ""}`, "Clique para ver o detalhe"]; },
+          } },
+        },
+        scales: {
+          x: { grid: { color: css("--grid") }, border: { color: css("--axis") }, ticks: { callback: (v) => `${v}%`, color: css("--text-secondary") } },
+          y: { grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--text-primary"), autoSkip: false, font: { size: 11 } } },
+        },
+      },
+    });
+
+    // As 4 primeiras da fila
+    const top = fila.slice(0, 4);
+    const semanas = [...new Set(dados.serie.filter((r) => r.doenca === estado.doenca).map((r) => r.semana_epi))].sort();
+    const ds = top.map((cap, i) => {
+      const pts = serieDe(cap.geocode);
+      const cor = css(`--series-${i + 1}`);
+      return {
+        label: cap.municipio, data: pts.map((p) => p.casos_estimados), pts,
+        borderColor: cor, backgroundColor: cor, borderWidth: 2,
+        pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css("--surface-1"),
+        segment: linhaProvisoria(pts), tension: 0.25,
+      };
+    });
+    charts.serie = new Chart(document.getElementById("c-serie"), {
+      type: "line",
+      data: { labels: semanas.map(semanaTxt), datasets: ds },
+      plugins: [rotuloFinal],
+      options: {
+        maintainAspectRatio: false, animation: false,
+        layout: { padding: { right: 96 } },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { position: "top", align: "start", labels: { usePointStyle: true, pointStyle: "line", color: css("--text-secondary") } },
+          tooltip: { itemSort: (a, b) => b.raw - a.raw, callbacks: {
+            label: (c) => `${fmt.format(c.raw)}  ${c.dataset.label}${c.dataset.pts[c.dataIndex]?.semana_consolidada ? "" : " (provisório)"}`,
+          } },
+        },
+        scales: eixos(),
+      },
+    });
+    const tab = el("table");
+    const hr = el("tr"); hr.appendChild(el("th", {}, "Semana"));
+    top.forEach((c) => hr.appendChild(el("th", { class: "n" }, c.municipio)));
+    tab.appendChild(el("thead")).appendChild(hr);
+    const tb = tab.appendChild(el("tbody"));
+    semanas.forEach((se, j) => {
+      const prov = ds.some((d) => d.pts[j] && !d.pts[j].semana_consolidada);
+      const tr = el("tr"); tr.appendChild(el("td", {}, semanaTxt(se) + (prov ? " *" : "")));
+      ds.forEach((d) => tr.appendChild(el("td", { class: "n" }, d.data[j] == null ? "–" : fmt.format(d.data[j]))));
+      tb.appendChild(tr);
+    });
+    document.getElementById("serie-tabela").replaceChildren(tab, el("p", { class: "tag" }, "* semana em consolidação"));
+
+    // Peso acumulado no ano
+    const geos = new Set(fila.map((r) => r.geocode));
+    const anual = dados.resumo_anual.filter((r) => r.doenca === estado.doenca && geos.has(r.geocode));
+    const anos = [...new Set(anual.map((r) => r.ano_epi))].sort();
+    const ultimoAno = anos[anos.length - 1];
+    const ordem = anual.filter((r) => r.ano_epi === ultimoAno).sort((a, b) => b.incidencia_acumulada_100k - a.incidencia_acumulada_100k);
+    document.getElementById("anual-sub").textContent =
+      `Casos para cada 100 mil moradores somados no ano: ${anos[0]} completo contra ${ultimoAno} até a semana ${ordem[0]?.semanas_publicadas ?? "–"}. Ordenado por ${ultimoAno}.`;
+    document.getElementById("box-anual").style.height = `${Math.max(220, ordem.length * 24 + 60)}px`;
+    charts.anual = new Chart(document.getElementById("c-anual"), {
+      type: "bar",
+      data: {
+        labels: ordem.map((r) => `${r.municipio} (${r.uf})`),
+        datasets: anos.map((ano, i) => ({
+          label: String(ano),
+          data: ordem.map((o) => anual.find((r) => r.geocode === o.geocode && r.ano_epi === ano)?.incidencia_acumulada_100k ?? null),
+          backgroundColor: css(`--series-${i + 1}`),
+          borderRadius: 4, borderSkipped: "start", barPercentage: 0.85, categoryPercentage: 0.8,
+        })),
+      },
+      options: {
+        indexAxis: "y", maintainAspectRatio: false, animation: false,
+        onClick: (_e, els) => { if (els.length) selecionar(ordem[els[0].index].geocode, true); },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+        plugins: {
+          legend: { position: "top", align: "start", labels: { color: css("--text-secondary") } },
+          tooltip: { callbacks: {
+            label: (c) => `${c.dataset.label}: ${fmt1.format(c.raw)} casos por 100 mil`,
+            afterBody: (c) => {
+              const r = anual.find((x) => x.geocode === ordem[c[0].dataIndex].geocode && x.ano_epi === ultimoAno);
+              return r ? [`${ultimoAno}: ${r.semanas_em_alerta} semanas em alerta laranja/vermelho`] : [];
+            },
+          } },
+        },
+        scales: {
+          x: { grid: { color: css("--grid") }, border: { color: css("--axis") }, ticks: { callback: (v) => fmt.format(v), color: css("--text-secondary") } },
+          y: { grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--text-primary"), autoSkip: false, font: { size: 11 } } },
+        },
+      },
+    });
+
+    renderDetalhe();
+  }
+
+  function renderTudo() {
+    const fila = filaAtual();
+    preencherSelect(fila);
+    renderResumo(fila);
+    renderTabelas(fila);
+    renderGraficos();
+  }
+
+  // ---------- eventos ----------
+  document.querySelectorAll("#filtro-doenca button").forEach((b) => b.addEventListener("click", () => {
+    estado.doenca = b.dataset.doenca;
+    document.querySelectorAll("#filtro-doenca button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    estado.capital = null;
+    renderTudo();
+  }));
+  document.getElementById("filtro-regiao").addEventListener("change", (e) => { estado.regiao = e.target.value; estado.capital = null; renderTudo(); });
+  document.getElementById("sel-capital").addEventListener("change", (e) => selecionar(Number(e.target.value), false));
+  document.querySelectorAll("#filtro-tema button").forEach((b) => b.addEventListener("click", () => aplicarTema(b.dataset.tema)));
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!localStorage.getItem("tema")) renderGraficos(); });
+
+  const salvo = localStorage.getItem("tema") || "sistema";
+  document.querySelectorAll("#filtro-tema button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tema === salvo)));
+  document.getElementById("gerado-em").textContent =
+    `Recorte exportado das tabelas Gold em ${new Date(dados.gerado_em).toLocaleString("pt-BR")}.`;
+  renderTudo();
+})();
+</script>
+</body>
+</html>
