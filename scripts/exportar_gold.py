@@ -24,12 +24,20 @@ CONSULTAS = {
         FROM dengue.gold.prioridade_semanal
     """,
     "prioridade": """
-        SELECT doenca, posicao, geocode, municipio, uf, nivel_alerta, acao, acelerando,
-               variacao_4s_pct, round(casos_estimados) AS casos_estimados,
+        SELECT doenca, posicao, geocode, municipio, uf, regiao, nivel_alerta, acao, grupo_acao,
+               acelerando, variacao_4s_pct, round(casos_estimados) AS casos_estimados,
                round(incidencia_100k, 1) AS incidencia_100k, round(rt, 2) AS rt, semana_consolidada
         FROM dengue.gold.prioridade_semanal
         WHERE semana_epi = (SELECT max(semana_epi) FROM dengue.gold.prioridade_semanal)
         ORDER BY doenca, posicao
+    """,
+    "painel": """
+        SELECT doenca, regiao, capitais, n_agir_agora, n_atencao, n_monitorar, n_acelerando,
+               n_alerta_alto, to_json(capitais_agir_agora) AS capitais_agir_agora,
+               to_json(capitais_atencao) AS capitais_atencao
+        FROM dengue.gold.painel_semanal
+        WHERE semana_epi = (SELECT max(semana_epi) FROM dengue.gold.painel_semanal)
+        ORDER BY doenca, regiao
     """,
     "serie": f"""
         SELECT doenca, geocode, semana_epi, data_inicio_semana,
@@ -53,12 +61,16 @@ NUMERICAS = {
     "semana_epi", "posicao", "geocode", "nivel_alerta", "variacao_4s_pct", "casos_estimados",
     "incidencia_100k", "rt", "ano_epi", "semanas_publicadas", "casos",
     "incidencia_acumulada_100k", "semanas_em_alerta", "semana_pico",
+    "capitais", "n_agir_agora", "n_atencao", "n_monitorar", "n_acelerando", "n_alerta_alto",
 }  # fmt: skip
+LISTAS = {"capitais_agir_agora", "capitais_atencao"}  # vêm como JSON (to_json) da Gold
 
 
 def converter(coluna: str, valor: str | None):
     if valor is None:
         return None
+    if coluna in LISTAS:
+        return json.loads(valor)
     if coluna in NUMERICAS:
         numero = float(valor)
         return int(numero) if numero.is_integer() else numero

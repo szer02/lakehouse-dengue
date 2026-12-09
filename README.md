@@ -115,6 +115,7 @@ flowchart LR
     S --> G2["gold.prioridade_semanal"]
     S --> G3["gold.resumo_anual"]
     G1 --> G2
+    G2 --> G4["gold.painel_semanal"]
 ```
 
 | Camada | Onde | O que tem | Regra central |
@@ -122,7 +123,7 @@ flowchart LR
 | Landing | `/Volumes/dengue/bronze/landing/infodengue/doenca=<d>/ano=<a>/geocode=<g>/alertcity.json` | a resposta da API, byte a byte | só grava o que passou na conferência |
 | Bronze | `dengue.bronze.<doenca>_raw` | o JSON como chegou, mais `doenca`, `ingerido_em`, `arquivo_origem` | nada é corrigido nem descartado |
 | Silver | `dengue.silver.casos_semanais` | 33 colunas tipadas e comentadas | uma linha por chave, versão mais nova vence |
-| Gold | `dengue.gold.*` | três tabelas, uma por pergunta | cada uma confere seus totais contra a Silver |
+| Gold | `dengue.gold.*` | quatro tabelas, uma por pergunta | cada uma confere seus totais contra a Silver |
 
 Catálogo próprio `dengue` com schemas `bronze`, `silver`, `gold` e volumes `bronze.landing` e `bronze.checkpoints`
 (criados por `notebooks/00_setup_catalogo.sql`, que também é a primeira task do Job).
@@ -137,6 +138,7 @@ Catálogo próprio `dengue` com schemas `bronze`, `silver`, `gold` e volumes `br
 | `gold.tendencia_semanal` | doença × capital × semana, com as somas de 4 semanas | a mesma da Silver | 5.400 |
 | `gold.prioridade_semanal` | a posição de uma capital na fila de uma semana | a mesma da Silver | 5.400 |
 | `gold.resumo_anual` | doença × capital × ano epidemiológico | `doenca`, `geocode`, `ano_epi` | 108 |
+| `gold.painel_semanal` | doença × semana × região (5 regiões + Brasil) | `doenca`, `semana_epi`, `regiao` | 1.200 |
 
 ### Notebooks
 
@@ -304,8 +306,13 @@ Doenças nunca são somadas entre si.
 | Tabela | Pergunta | Como |
 |---|---|---|
 | `tendencia_semanal` | está acelerando? | soma das últimas 4 semanas × 4 anteriores; **acelerando** = +20% e Rt > 1 |
-| `prioridade_semanal` | quem vem primeiro? | ranking semanal por nível de alerta, aceleração e incidência; coluna `acao` |
+| `prioridade_semanal` | quem vem primeiro? | ranking semanal por nível de alerta, aceleração e incidência; colunas `acao`, `grupo_acao` e `regiao` |
 | `resumo_anual` | quanto acumulou? | casos, incidência acumulada, semanas em alerta, semana de pico |
+| `painel_semanal` | quantas e quais capitais em cada grupo? | por região e Brasil: contagem e nomes em `agir agora`, `atenção` e `monitorar` |
+
+`grupo_acao` junta alerta e aceleração numa decisão só, e os três grupos não se sobrepõem:
+**agir agora** (alerta laranja ou vermelho), **atenção** (acelerando, com alerta verde ou amarelo) e
+**monitorar** (nenhum dos dois).
 
 Para semanas recentes usa `casos_estimados` (nowcasting): `casos` ainda está incompleto pelo atraso de notificação.
 
@@ -317,6 +324,7 @@ Para semanas recentes usa `casos_estimados` (nowcasting): `casos` ainda está in
 | Bronze × landing | pares (capital, semana) distintos = linhas da landing | 2.700 por doença |
 | Silver × Bronze | linhas da Silver + rejeitadas = chaves distintas da Bronze | 2.700 + 0 = 2.700 por doença |
 | Gold × Silver | linhas e soma de `casos` iguais em cada Gold (`assert_true`) | dengue 1.028.532 casos; chikungunya 56.303 |
+| Painel × fila | Brasil = 27 capitais; os três grupos somam o total e batem com as regiões e com a `prioridade_semanal` (`assert_true`) | todas as semanas conferidas |
 
 **Idempotência:**
 - Bronze: 2ª execução sem arquivo novo → **0 linhas** e nenhuma versão Delta nova.
@@ -329,6 +337,10 @@ Para semanas recentes usa `casos_estimados` (nowcasting): `casos` ainda está in
 `docs/index.html` responde à pergunta para quem não é da área: uma frase com a resposta, a fila de prioridade
 clicável, o detalhe de cada capital (semanas provisórias tracejadas), quem está crescendo mais e o peso
 acumulado no ano. Tem filtro por doença e região, tema claro/escuro e um glossário "Como ler esta página".
+
+**Nada é calculado na tela:** contagens, grupos de ação e listas de capitais vêm prontos da Gold
+(`prioridade_semanal` e `painel_semanal`). A página só lê, filtra, ordena e formata. Número novo na tela exige
+uma coluna nova na Gold.
 
 Os números vêm de `docs/data/gold.json`, um recorte agregado exportado das tabelas Gold (só leitura no workspace):
 
@@ -368,19 +380,6 @@ workspace: rodam em qualquer máquina, sem rede e sem credencial.
 
 O que os testes **não** cobrem: o Spark. Bronze, Silver e Gold são conferidas dentro dos próprios notebooks, a
 cada execução do Job (ver [Conferências](#-conferências)).
-
-## 🤖 Onde a IA errou ou assumiu algo, e como descobri
-
-A IA participou de todas as etapas. Nada foi aceito sem conferência, quase sempre contando linhas antes e depois.
-
-| Etapa | O que aconteceu | Como descobri |
-|---|---|---|
-| Extração | O plano incluía zika, mas a API devolveu lista vazia para todas as capitais. | A conferência da extração barrou os 54 arquivos; zika saiu do escopo. |
-| Bronze | O `COMMENT ON TABLE` rodava a cada execução e criava uma versão Delta vazia, quebrando a prova de idempotência. | `DESCRIBE HISTORY` mostrava versão nova sem linha nova. Agora o comentário só é gravado quando muda. |
-| Bronze | No serverless, `numInputRows` veio nulo e a contagem quebrou (`int + NoneType`); o retry automático da task leu os arquivos de novo. | Run vermelho no Job. Corrigido com `or 0`; as cópias extras na Bronze são removidas pelo dedupe da Silver. |
-| Gold | A janela nomeada (`WINDOW w AS (...)`) com moldura não é aceita nesse SQL. | `PARSE_SYNTAX_ERROR` na execução; trocado por `OVER (...)` explícito. |
-| Página | A frase-resumo dizia "Fora essas..." mesmo quando não havia nenhuma capital antes. | Testando os filtros de região um a um. |
-| README | O arquivo foi salvo em UTF-16 e o `uv sync` falhou ao lê-lo. | Mensagem do uv; regravado em UTF-8. |
 
 ## 🚧 Limitações e próximos passos
 

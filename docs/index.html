@@ -103,14 +103,27 @@
   .resumo { font-size: 17px; line-height: 1.6; border-left: 4px solid var(--status-serious); }
   .resumo p { margin: 0 0 6px; }
   .resumo .tag { margin: 0; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 20px; }
   .tile {
     background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 12px; padding: 16px 20px;
     border-top: 4px solid var(--series-1); box-shadow: var(--shadow);
     transition: box-shadow .2s ease, transform .2s ease;
   }
-  .tile:nth-child(2) { border-top-color: var(--series-2); }
-  .tile:nth-child(3) { border-top-color: var(--status-serious); }
+  .tile.g-agir { border-top-color: var(--status-serious); }
+  .tile.g-atencao { border-top-color: var(--series-1); }
+  .tile.g-monitorar { border-top-color: var(--muted-mark); }
+  .tile-topo { display: flex; align-items: baseline; gap: 10px; }
+  .tile .nome { font-size: 17px; font-weight: 700; }
+  .tile .l { margin-top: 2px; }
+  .nomes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .nomes button {
+    font: inherit; font-size: 13px; cursor: pointer; color: var(--text-primary); background: var(--surface-2);
+    border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 10px;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .nomes button:hover { border-color: var(--series-1); background: var(--selected); }
+  .titulo-grupos { margin-top: 4px; }
+  .tiles + .tag { margin: -8px 0 20px; }
   .tile:hover { box-shadow: var(--shadow-hover); transform: translateY(-3px); }
   .tile .v { font-size: 34px; font-weight: 700; line-height: 1.1; }
   .tile .l { color: var(--text-secondary); font-size: 13px; }
@@ -135,6 +148,11 @@
   .chip.n3 { background: var(--status-serious); color: var(--on-warning); }
   .chip.n4 { background: var(--status-critical); color: var(--on-status); }
   .tag { font-size: 12px; color: var(--text-secondary); }
+  td.grupo { font-weight: 600; white-space: nowrap; }
+  td.grupo::before { content: ""; display: inline-block; width: 4px; height: 14px; border-radius: 2px; margin-right: 8px; vertical-align: -2px; background: var(--muted-mark); }
+  td.grupo.g-agir::before { background: var(--status-serious); }
+  td.grupo.g-atencao::before { background: var(--series-1); }
+  td.grupo.g-monitorar { color: var(--text-secondary); font-weight: 400; }
   .dica {
     display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px;
     border-radius: 50%; border: 1px solid var(--axis); color: var(--text-secondary);
@@ -199,12 +217,29 @@
     <div id="resumo"></div>
   </section>
 
-  <section class="tiles" aria-label="Números da semana">
-    <div class="tile"><div class="v" id="t-acao">–</div><div class="l">capitais que pedem ação agora</div></div>
-    <div class="tile"><div class="v" id="t-acel">–</div><div class="l">capitais com casos acelerando
-      <button class="dica" type="button" aria-label="O que é acelerando">?<span class="bolha">Os casos das últimas 4 semanas cresceram mais de 20% em relação às 4 semanas anteriores, e cada pessoa doente está transmitindo para mais de uma (Rt acima de 1).</span></button></div></div>
-    <div class="tile"><div class="v" id="t-alerta">–</div><div class="l">capitais em alerta laranja ou vermelho
-      <button class="dica" type="button" aria-label="O que é o alerta">?<span class="bolha">Nível de alerta oficial calculado pelo InfoDengue: verde (situação controlada), amarelo (atenção), laranja (transmissão sustentada) e vermelho (epidemia).</span></button></div></div>
+  <section aria-labelledby="h-grupos">
+    <h2 id="h-grupos" class="titulo-grupos">As capitais em três grupos</h2>
+    <p class="sub">Cada capital está em um grupo só; os três somam <span id="t-total">–</span>. Clique num nome para ver o detalhe.</p>
+    <div class="tiles">
+      <div class="tile g-agir">
+        <div class="tile-topo"><div class="v" id="t-agir">–</div><div class="nome">Agir agora</div></div>
+        <div class="l">Alerta oficial laranja ou vermelho
+          <button class="dica" type="button" aria-label="O que é o alerta">?<span class="bolha">Nível de alerta oficial calculado pelo InfoDengue: verde (situação controlada), amarelo (atenção), laranja (transmissão sustentada) e vermelho (epidemia).</span></button></div>
+        <div class="nomes" id="n-agir"></div>
+      </div>
+      <div class="tile g-atencao">
+        <div class="tile-topo"><div class="v" id="t-atencao">–</div><div class="nome">Atenção</div></div>
+        <div class="l">Casos acelerando, mas alerta ainda verde ou amarelo
+          <button class="dica" type="button" aria-label="O que é acelerando">?<span class="bolha">Os casos das últimas 4 semanas cresceram mais de 20% em relação às 4 semanas anteriores, e cada pessoa doente está transmitindo para mais de uma (Rt acima de 1).</span></button></div>
+        <div class="nomes" id="n-atencao"></div>
+      </div>
+      <div class="tile g-monitorar">
+        <div class="tile-topo"><div class="v" id="t-monitorar">–</div><div class="nome">Monitorar</div></div>
+        <div class="l">Sem alerta alto e sem aceleração</div>
+        <div class="nomes"><span class="tag">Estão na tabela completa, abaixo da fila.</span></div>
+      </div>
+    </div>
+    <p class="tag" id="t-acel-total"></p>
   </section>
 
   <section class="card" aria-labelledby="h-fila">
@@ -286,13 +321,6 @@
   const semanaTxt = (se) => `SE ${se % 100}/${Math.floor(se / 100)}`;
   const dataTxt = (iso) => iso.split("-").reverse().join("/");
   const lista = (nomes) => (nomes.length <= 1 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`);
-  const REGIAO = {
-    AC: "Norte", AM: "Norte", AP: "Norte", PA: "Norte", RO: "Norte", RR: "Norte", TO: "Norte",
-    AL: "Nordeste", BA: "Nordeste", CE: "Nordeste", MA: "Nordeste", PB: "Nordeste", PE: "Nordeste", PI: "Nordeste", RN: "Nordeste", SE: "Nordeste",
-    DF: "Centro-Oeste", GO: "Centro-Oeste", MS: "Centro-Oeste", MT: "Centro-Oeste",
-    ES: "Sudeste", MG: "Sudeste", RJ: "Sudeste", SP: "Sudeste",
-    PR: "Sul", RS: "Sul", SC: "Sul",
-  };
 
   const dados = await (await fetch("data/gold.json")).json();
   const estado = { doenca: "dengue", regiao: "", capital: null };
@@ -309,9 +337,11 @@
   const forte = (s) => el("strong", {}, s);
 
   function filaAtual() {
-    return dados.prioridade.filter((r) => r.doenca === estado.doenca && (!estado.regiao || REGIAO[r.uf] === estado.regiao));
+    return dados.prioridade.filter((r) => r.doenca === estado.doenca && (!estado.regiao || r.regiao === estado.regiao));
   }
-  const pedeAcao = (r) => r.nivel_alerta >= 3 || r.acelerando;
+  // Tudo que a página mostra vem pronto da Gold: grupo_acao (prioridade_semanal) e contagens (painel_semanal)
+  const pedeAcao = (r) => r.grupo_acao !== "monitorar";
+  const painelAtual = () => dados.painel.find((p) => p.doenca === estado.doenca && p.regiao === (estado.regiao || "Brasil"));
 
   // ---------- tema ----------
   function aplicarTema(t) {
@@ -331,14 +361,15 @@
       `Última semana publicada: ${semanaTxt(u.semana_epi)}, de ${d(ini)} a ${d(fim)}/${fim.getFullYear()}.`;
 
     const lugar = estado.regiao ? `no ${estado.regiao}` : "nas capitais";
-    const imediata = fila.filter((r) => r.nivel_alerta >= 3);
-    const atencao = fila.filter((r) => r.nivel_alerta < 3 && r.acelerando);
+    const painel = painelAtual();
+    const imediata = painel.capitais_agir_agora;
+    const atencao = painel.capitais_atencao;
     const box = document.getElementById("resumo");
     box.replaceChildren();
     const p1 = el("p");
     if (imediata.length) {
       p1.append(txt(`Nesta semana, ${imediata.length === 1 ? "1 capital pede" : `${imediata.length} capitais pedem`} ação imediata contra a ${nomeDoenca()} ${lugar}: `),
-        forte(lista(imediata.map((r) => r.municipio))), txt("."));
+        forte(lista(imediata)), txt("."));
     } else {
       p1.append(txt(`Nesta semana, nenhuma capital está em alerta laranja ou vermelho para ${nomeDoenca()} ${lugar}.`));
     }
@@ -346,16 +377,32 @@
     const p2 = el("p");
     if (atencao.length) {
       p2.append(txt(`${atencao.length === 1 ? "Outra capital está" : `Outras ${atencao.length} estão`} com os casos acelerando e merece${atencao.length === 1 ? "" : "m"} atenção: `),
-        forte(lista(atencao.map((r) => r.municipio))), txt("."));
+        forte(lista(atencao)), txt("."));
     } else {
       p2.append(txt(imediata.length ? "Fora essas, nenhuma outra capital está com os casos acelerando." : "Nenhuma capital está com os casos acelerando."));
     }
     box.appendChild(p2);
     box.appendChild(el("p", { class: "tag" }, "Os números das semanas mais recentes ainda são provisórios e podem subir."));
 
-    document.getElementById("t-acao").textContent = fila.filter(pedeAcao).length;
-    document.getElementById("t-acel").textContent = fila.filter((r) => r.acelerando).length;
-    document.getElementById("t-alerta").textContent = imediata.length;
+    document.getElementById("t-total").textContent = `${painel.capitais} capita${painel.capitais === 1 ? "l" : "is"}`;
+    document.getElementById("t-agir").textContent = painel.n_agir_agora;
+    document.getElementById("t-atencao").textContent = painel.n_atencao;
+    document.getElementById("t-monitorar").textContent = painel.n_monitorar;
+    const botoes = (id, nomes) => {
+      const box = document.getElementById(id);
+      box.replaceChildren();
+      if (!nomes.length) { box.appendChild(el("span", { class: "tag" }, "Nenhuma nesta semana.")); return; }
+      for (const nome of nomes) {
+        const r = fila.find((x) => x.municipio === nome);
+        const b = el("button", { type: "button", title: "Ver o detalhe" }, `${nome} (${r.uf})`);
+        b.addEventListener("click", () => selecionar(r.geocode, true));
+        box.appendChild(b);
+      }
+    };
+    botoes("n-agir", imediata);
+    botoes("n-atencao", atencao);
+    document.getElementById("t-acel-total").textContent =
+      `Com os casos acelerando nesta semana: ${painel.n_acelerando} capita${painel.n_acelerando === 1 ? "l" : "is"} no total (as de "Atenção" e as de "Agir agora" que também aceleram).`;
   }
 
   function dica(texto) {
@@ -369,7 +416,8 @@
     const t = el("table");
     const h = el("tr");
     const cols = [
-      ["#", "n"], ["Capital", ""], ["Alerta", "", "Nível oficial do InfoDengue: verde, amarelo, laranja ou vermelho."],
+      ["#", "n"], ["Capital", ""], ["Grupo", "", "Agir agora: alerta laranja ou vermelho. Atenção: acelerando sem alerta alto. Monitorar: nenhum dos dois."],
+      ["Alerta", "", "Nível oficial do InfoDengue: verde, amarelo, laranja ou vermelho."],
       ["Acelerando", "", "Casos +20% em 4 semanas e Rt acima de 1."],
       ["Variação 4 sem.", "n", "Casos das últimas 4 semanas comparados com as 4 anteriores."],
       ["Casos na semana", "n", "Casos estimados na última semana (corrige o atraso de notificação)."],
@@ -384,9 +432,9 @@
       tr.dataset.geocode = r.geocode;
       tr.appendChild(el("td", { class: "n" }, r.posicao));
       tr.appendChild(el("td", {}, `${r.municipio} (${r.uf})`));
+      tr.appendChild(el("td", { class: `grupo g-${r.grupo_acao === "agir agora" ? "agir" : r.grupo_acao === "atenção" ? "atencao" : "monitorar"}` }, r.grupo_acao));
       const tdA = el("td");
       tdA.appendChild(el("span", { class: `chip n${r.nivel_alerta}` }, r.acao.split(":")[0]));
-      tdA.appendChild(txt(" " + r.acao.split(": ")[1]));
       tr.appendChild(tdA);
       tr.appendChild(el("td", {}, r.acelerando ? "sim" : "não"));
       tr.appendChild(el("td", { class: "n" }, r.variacao_4s_pct == null ? "–" : fmtPct(r.variacao_4s_pct)));
@@ -421,7 +469,7 @@
         txt(r.rt > 1 ? "ou seja, a doença está se espalhando. " : "ou seja, a transmissão está recuando. "));
     }
     f.append(txt(`Na última semana foram ${fmt.format(r.casos_estimados)} casos estimados (${fmt1.format(r.incidencia_100k)} por 100 mil habitantes).`));
-    f.append(txt(r.nivel_alerta >= 3 ? " Recomendação: agir agora." : r.acelerando ? " Recomendação: reforçar a vigilância, os casos estão acelerando." : " Recomendação: seguir monitorando."));
+    f.append(txt({ "agir agora": " Recomendação: agir agora.", "atenção": " Recomendação: atenção, reforçar a vigilância porque os casos estão acelerando.", "monitorar": " Recomendação: seguir monitorando." }[r.grupo_acao]));
   }
 
   function selecionar(geocode, rolar) {

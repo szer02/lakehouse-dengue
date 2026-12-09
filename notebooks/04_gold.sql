@@ -11,8 +11,9 @@
 -- MAGIC | 1 | `gold.tendencia_semanal` | a doença está **acelerando** em qual capital? |
 -- MAGIC | 2 | `gold.prioridade_semanal` | em cada semana, qual capital vem **primeiro** na fila de ação? |
 -- MAGIC | 3 | `gold.resumo_anual` | quanto cada capital acumulou no ano, e por quantas semanas ficou em alerta? |
--- MAGIC | 4 | — | **onde agir agora**: a última semana publicada |
--- MAGIC | 5 | — | conferência: soma de casos em cada Gold = Silver |
+-- MAGIC | 4 | `gold.painel_semanal` | quantas e quais capitais estão em cada grupo de ação, por região? |
+-- MAGIC | 5 | — | **onde agir agora**: a última semana publicada |
+-- MAGIC | 6 | — | conferência: soma de casos em cada Gold = Silver, e grupos do painel = fila |
 -- MAGIC
 -- MAGIC **Regras de leitura:**
 -- MAGIC - Doenças **nunca** são somadas entre si: cada Gold tem `doenca` na chave.
@@ -74,7 +75,11 @@ ALTER TABLE dengue.gold.tendencia_semanal ALTER COLUMN acelerando COMMENT 'true 
 -- MAGIC 2. `acelerando` (da Parte 1): entre capitais do mesmo nível, quem está crescendo vem antes;
 -- MAGIC 3. `incidencia_100k`: desempate pelo tamanho do problema relativo à população.
 -- MAGIC
--- MAGIC `acao` traduz o nível em linguagem de gestor.
+-- MAGIC `acao` traduz o nível em linguagem de gestor. `grupo_acao` junta alerta e aceleração numa decisão só,
+-- MAGIC usada pelo painel (a página não decide nada, só exibe):
+-- MAGIC - `agir agora`: alerta laranja ou vermelho;
+-- MAGIC - `atenção`: alerta verde ou amarelo, mas com os casos acelerando;
+-- MAGIC - `monitorar`: sem alerta alto e sem aceleração.
 
 -- COMMAND ----------
 
@@ -88,6 +93,10 @@ SELECT
     ORDER BY s.nivel_alerta DESC, t.acelerando DESC, s.incidencia_100k DESC
   ) AS posicao,
   s.geocode, s.municipio, s.uf,
+  CASE left(CAST(s.geocode AS STRING), 1)
+    WHEN '1' THEN 'Norte' WHEN '2' THEN 'Nordeste' WHEN '3' THEN 'Sudeste'
+    WHEN '4' THEN 'Sul'   WHEN '5' THEN 'Centro-Oeste'
+  END AS regiao,
   s.nivel_alerta,
   CASE s.nivel_alerta
     WHEN 4 THEN 'vermelho: resposta imediata'
@@ -95,6 +104,11 @@ SELECT
     WHEN 2 THEN 'amarelo: reforçar vigilância'
     ELSE        'verde: monitorar'
   END AS acao,
+  CASE
+    WHEN s.nivel_alerta >= 3 THEN 'agir agora'
+    WHEN t.acelerando        THEN 'atenção'
+    ELSE                          'monitorar'
+  END AS grupo_acao,
   t.acelerando, t.variacao_4s_pct,
   s.casos, s.casos_estimados, s.incidencia_100k, s.rt, s.prob_rt_maior_1,
   s.semana_consolidada
@@ -105,6 +119,8 @@ JOIN dengue.gold.tendencia_semanal t USING (doenca, geocode, semana_epi);
 
 ALTER TABLE dengue.gold.prioridade_semanal ALTER COLUMN posicao COMMENT 'Posição na fila da semana (1 = agir primeiro); empates recebem a mesma posição';
 ALTER TABLE dengue.gold.prioridade_semanal ALTER COLUMN acao COMMENT 'Ação sugerida a partir do nível de alerta InfoDengue';
+ALTER TABLE dengue.gold.prioridade_semanal ALTER COLUMN regiao COMMENT 'Grande região do IBGE, pelo 1º dígito do geocode';
+ALTER TABLE dengue.gold.prioridade_semanal ALTER COLUMN grupo_acao COMMENT 'agir agora (alerta laranja/vermelho), atenção (acelerando sem alerta alto) ou monitorar';
 
 -- COMMAND ----------
 
@@ -140,25 +156,68 @@ ALTER TABLE dengue.gold.resumo_anual ALTER COLUMN semana_pico COMMENT 'Semana ep
 -- COMMAND ----------
 
 -- MAGIC %md
--- MAGIC ## 4 · Onde agir agora
+-- MAGIC ## 4 · Painel da semana por região
 -- MAGIC
--- MAGIC A resposta à pergunta de negócio: a fila da **última semana publicada**, só com quem pede ação
--- MAGIC (alerta laranja/vermelho ou acelerando).
+-- MAGIC Os números que a página mostra nos cards saem **prontos** daqui: por doença, semana e região
+-- MAGIC (mais a linha `Brasil`, com as 27 capitais), quantas capitais estão em cada `grupo_acao` e quais são,
+-- MAGIC na ordem da fila. Os três grupos não se sobrepõem: somados, dão o total de capitais.
 
 -- COMMAND ----------
 
-SELECT doenca, semana_epi, posicao, municipio, uf, acao, acelerando, variacao_4s_pct,
+CREATE OR REPLACE TABLE dengue.gold.painel_semanal
+COMMENT 'Resumo semanal por doença e região (e Brasil): quantas e quais capitais estão em cada grupo de ação. Fonte dos cards da página.'
+AS
+WITH fila AS (
+  SELECT doenca, semana_epi, data_inicio_semana, regiao, posicao, municipio, grupo_acao, acelerando, nivel_alerta
+  FROM dengue.gold.prioridade_semanal
+  UNION ALL
+  SELECT doenca, semana_epi, data_inicio_semana, 'Brasil', posicao, municipio, grupo_acao, acelerando, nivel_alerta
+  FROM dengue.gold.prioridade_semanal
+)
+SELECT
+  doenca, semana_epi, data_inicio_semana, regiao,
+  count(*)                               AS capitais,
+  count_if(grupo_acao = 'agir agora')    AS n_agir_agora,
+  count_if(grupo_acao = 'atenção')       AS n_atencao,
+  count_if(grupo_acao = 'monitorar')     AS n_monitorar,
+  count_if(acelerando)                   AS n_acelerando,
+  count_if(nivel_alerta >= 3)            AS n_alerta_alto,
+  transform(array_sort(collect_list(named_struct('p', posicao, 'm', municipio)) FILTER (WHERE grupo_acao = 'agir agora')), x -> x.m) AS capitais_agir_agora,
+  transform(array_sort(collect_list(named_struct('p', posicao, 'm', municipio)) FILTER (WHERE grupo_acao = 'atenção')), x -> x.m)    AS capitais_atencao
+FROM fila
+GROUP BY ALL;
+
+-- COMMAND ----------
+
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN regiao COMMENT 'Grande região do IBGE, ou Brasil para as 27 capitais';
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN n_agir_agora COMMENT 'Capitais em alerta laranja ou vermelho';
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN n_atencao COMMENT 'Capitais acelerando sem alerta alto';
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN n_monitorar COMMENT 'Capitais sem alerta alto e sem aceleração';
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN capitais_agir_agora COMMENT 'Nomes das capitais em agir agora, na ordem da fila';
+ALTER TABLE dengue.gold.painel_semanal ALTER COLUMN capitais_atencao COMMENT 'Nomes das capitais em atenção, na ordem da fila';
+
+-- COMMAND ----------
+
+-- MAGIC %md
+-- MAGIC ## 5 · Onde agir agora
+-- MAGIC
+-- MAGIC A resposta à pergunta de negócio: a fila da **última semana publicada**, só com quem pede ação
+-- MAGIC (`grupo_acao` agir agora ou atenção).
+
+-- COMMAND ----------
+
+SELECT doenca, semana_epi, posicao, municipio, uf, grupo_acao, acao, acelerando, variacao_4s_pct,
        round(casos_estimados) AS casos_estimados, round(incidencia_100k, 1) AS incidencia_100k,
        round(rt, 2) AS rt, semana_consolidada
 FROM dengue.gold.prioridade_semanal
 WHERE semana_epi = (SELECT max(semana_epi) FROM dengue.gold.prioridade_semanal)
-  AND (nivel_alerta >= 3 OR acelerando)
+  AND grupo_acao <> 'monitorar'
 ORDER BY doenca, posicao;
 
 -- COMMAND ----------
 
 -- MAGIC %md
--- MAGIC ## 5 · Conferência contra a Silver
+-- MAGIC ## 6 · Conferência contra a Silver
 -- MAGIC
 -- MAGIC Por doença: linhas e soma de `casos` da Silver têm que bater com cada Gold
 -- MAGIC (tendência e prioridade têm o mesmo grão da Silver; o resumo anual soma por ano).
@@ -192,3 +251,45 @@ JOIN tendencia t USING (doenca)
 JOIN prioridade p USING (doenca)
 JOIN anual a USING (doenca)
 ORDER BY s.doenca;
+
+-- COMMAND ----------
+
+-- MAGIC %md
+-- MAGIC Painel × fila: em cada doença e semana, a linha `Brasil` tem as 27 capitais, os três grupos somam o total,
+-- MAGIC e cada grupo do Brasil é igual à soma das regiões e à contagem direta na `prioridade_semanal`.
+
+-- COMMAND ----------
+
+WITH brasil AS (
+  SELECT * FROM dengue.gold.painel_semanal WHERE regiao = 'Brasil'
+),
+regioes AS (
+  SELECT doenca, semana_epi, sum(capitais) AS capitais, sum(n_agir_agora) AS n_agir_agora,
+         sum(n_atencao) AS n_atencao, sum(n_monitorar) AS n_monitorar
+  FROM dengue.gold.painel_semanal WHERE regiao <> 'Brasil' GROUP BY ALL
+),
+fila AS (
+  SELECT doenca, semana_epi, count(*) AS capitais, count_if(grupo_acao = 'agir agora') AS n_agir_agora,
+         count_if(grupo_acao = 'atenção') AS n_atencao, count_if(grupo_acao = 'monitorar') AS n_monitorar
+  FROM dengue.gold.prioridade_semanal GROUP BY ALL
+)
+SELECT
+  b.doenca,
+  count(*) AS semanas,
+  assert_true(
+    bool_and(
+      b.capitais = 27
+      AND b.n_agir_agora + b.n_atencao + b.n_monitorar = b.capitais
+      AND size(b.capitais_agir_agora) = b.n_agir_agora AND size(b.capitais_atencao) = b.n_atencao
+      AND b.capitais = r.capitais AND b.capitais = f.capitais
+      AND b.n_agir_agora = r.n_agir_agora AND b.n_agir_agora = f.n_agir_agora
+      AND b.n_atencao = r.n_atencao AND b.n_atencao = f.n_atencao
+      AND b.n_monitorar = r.n_monitorar AND b.n_monitorar = f.n_monitorar
+    ),
+    'painel_semanal não confere com a prioridade_semanal'
+  ) AS conferido
+FROM brasil b
+JOIN regioes r USING (doenca, semana_epi)
+JOIN fila f USING (doenca, semana_epi)
+GROUP BY b.doenca
+ORDER BY b.doenca;
