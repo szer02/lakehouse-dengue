@@ -1,6 +1,16 @@
 # Lakehouse Dengue 🦟
 
 [![CI](https://github.com/szer02/lakehouse-dengue/actions/workflows/ci.yml/badge.svg)](https://github.com/szer02/lakehouse-dengue/actions/workflows/ci.yml)
+![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white)
+![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4)
+![PySpark](https://img.shields.io/badge/PySpark-E25A1C?logo=apachespark&logoColor=white)
+![SQL](https://img.shields.io/badge/SQL-4479A1)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
+![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-222222?logo=githubpages&logoColor=white)
 
 Lakehouse no **Databricks Free Edition** sobre dengue e chikungunya nas 27 capitais do Brasil: da API
 [InfoDengue](https://info.dengue.mat.br/) até uma página de gráficos, passando por landing, Bronze, Silver e
