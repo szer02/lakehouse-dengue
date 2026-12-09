@@ -360,7 +360,8 @@ query = (
 )
 query.awaitTermination()
 
-novas = sum(p["numInputRows"] for p in query.recentProgress)
+# no serverless, um progresso sem lote novo pode vir com numInputRows nulo
+novas = sum(p["numInputRows"] or 0 for p in query.recentProgress)
 print(f"{TABELA}: {novas} linhas novas nesta execução")
 
 # COMMENT só quando muda: cada COMMENT gera uma versão Delta, e a 2ª execução não deve gerar nenhuma
