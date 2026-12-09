@@ -1,0 +1,35 @@
+MIT License
+
+Copyright (c) 2026 Santiago (szer02)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---------------------------------------------------------------------------
+
+Dados / Data
+
+Esta licença cobre apenas o código deste repositório. Os dados de vigilância
+de arboviroses são produzidos pelo projeto InfoDengue (Fundação Oswaldo Cruz -
+Fiocruz e Fundação Getulio Vargas - FGV), https://info.dengue.mat.br/, e
+seguem os termos de uso da própria InfoDengue. Nenhum dado é redistribuído
+aqui: o pipeline consulta a API pública diretamente.
+
+This license covers only the code in this repository. Arbovirus surveillance
+data are produced by the InfoDengue project (Fiocruz and FGV) and remain
+subject to InfoDengue's own terms. No data is redistributed here.
