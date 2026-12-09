@@ -213,9 +213,7 @@ VALORES = [c for c in tipada.columns if c not in CHAVE + AUDITORIA]
 com_hash = tipada.withColumn(
     "hash_valores",
     F.sha2(
-        F.concat_ws(
-            "|", *[F.coalesce(F.col(c).cast("string"), F.lit("∅")) for c in VALORES]
-        ),
+        F.concat_ws("|", *[F.coalesce(F.col(c).cast("string"), F.lit("∅")) for c in VALORES]),
         256,
     ),
 )
@@ -256,9 +254,7 @@ print(f"origem: {bronze.count()} linhas na Bronze → {origem.count()} após ded
 
 REJEITADAS = f"{CATALOGO}.silver.casos_semanais_rejeitados"
 
-r1_nula = (
-    F.col("doenca").isNull() | F.col("geocode").isNull() | F.col("semana_epi").isNull()
-)
+r1_nula = F.col("doenca").isNull() | F.col("geocode").isNull() | F.col("semana_epi").isNull()
 r2_invalida = (
     ~F.col("semana").between(1, 53)
     | (F.dayofweek("data_inicio_semana") != 1)  # 1 = domingo
@@ -322,17 +318,11 @@ display(
 )
 
 # Decisão "falhar": para tudo antes de tocar a Silver
-if (
-    violacoes["r1_chave_nula"]
-    or violacoes["r1_chave_duplicada"]
-    or violacoes["r2_semana_invalida"]
-):
+if violacoes["r1_chave_nula"] or violacoes["r1_chave_duplicada"] or violacoes["r2_semana_invalida"]:
     raise ValueError(f"Regra de qualidade bloqueante violada ({DOENCA}): {violacoes}")
 
 # Decisão "remover": quarentena com o motivo (substitui só as linhas desta doença)
-motivo = F.when(r3_negativa, "R3 valor negativo").when(
-    r4_incoerente, "R4 estimativa incoerente"
-)
+motivo = F.when(r3_negativa, "R3 valor negativo").when(r4_incoerente, "R4 estimativa incoerente")
 rejeitadas = (
     origem.withColumn("motivo", motivo)
     .filter(F.col("motivo").isNotNull())
@@ -340,9 +330,7 @@ rejeitadas = (
 )
 n_rejeitadas = rejeitadas.count()
 existe = spark.catalog.tableExists(REJEITADAS)
-if n_rejeitadas or (
-    existe and spark.table(REJEITADAS).filter(F.col("doenca") == DOENCA).count()
-):
+if n_rejeitadas or (existe and spark.table(REJEITADAS).filter(F.col("doenca") == DOENCA).count()):
     (
         rejeitadas.write.mode("overwrite")
         .option("replaceWhere", f"doenca = '{DOENCA}'")

@@ -39,9 +39,22 @@
 import datetime as dt
 import json
 import os
+import sys
 import time
 
 import requests
+
+# Funções puras (testadas com pytest em tests/) ficam em src/; o notebook roda em notebooks/
+sys.path.append(os.path.abspath(".."))
+from src.infodengue_utils import (  # noqa: E402
+    caminho_landing,
+    caminhos_da_fatia,
+    conferir_resposta,
+    deve_tentar_de_novo,
+    parametros_api,
+    semana_epi,
+    semanas_no_ano,
+)
 
 dbutils.widgets.dropdown("doenca", "dengue", ["dengue", "chikungunya"])
 dbutils.widgets.text("anos", "2025,2026")
@@ -55,9 +68,8 @@ CATALOGO = "dengue"
 API = "https://info.dengue.mat.br/api/alertcity"
 
 # Caminhos derivados da fatia
-LANDING = f"/Volumes/{CATALOGO}/bronze/landing/infodengue/doenca={DOENCA}"
-CHECKPOINT = f"/Volumes/{CATALOGO}/bronze/checkpoints/infodengue/{DOENCA}"
-TABELA = f"{CATALOGO}.bronze.{DOENCA}_raw"
+_caminhos = caminhos_da_fatia(CATALOGO, DOENCA)
+LANDING, CHECKPOINT, TABELA = _caminhos["landing"], _caminhos["checkpoint"], _caminhos["tabela"]
 
 print(f"doenca={DOENCA} anos={ANOS} extrair={EXTRAIR}")
 print(f"landing    : {LANDING}")
@@ -104,7 +116,7 @@ assert len(CAPITAIS) == 27
 def chamar(params: dict, tentativas: int = 5) -> requests.Response:
     for i in range(tentativas):
         r = requests.get(API, params=params, timeout=60)
-        if r.status_code == 429 or r.status_code >= 500:
+        if deve_tentar_de_novo(r.status_code):
             espera = 2**i
             print(f"  HTTP {r.status_code}, nova tentativa em {espera}s")
             time.sleep(espera)
@@ -129,34 +141,14 @@ def chamar(params: dict, tentativas: int = 5) -> requests.Response:
 
 # COMMAND ----------
 
+# inicio_ano_epi, semanas_no_ano e semana_epi estão em src/infodengue_utils.py (com testes)
 ATRASO_MAX = 4
-
-
-def inicio_ano_epi(ano: int) -> dt.date:
-    """Domingo que abre a SE 1 do ano."""
-    d4 = dt.date(ano, 1, 4)
-    return d4 - dt.timedelta(days=(d4.weekday() + 1) % 7)  # weekday(): seg=0 ... dom=6
-
-
-def semanas_no_ano(ano: int) -> int:
-    return (inicio_ano_epi(ano + 1) - inicio_ano_epi(ano)).days // 7
-
-
-def semana_epi(dia: dt.date) -> tuple[int, int]:
-    ano = dia.year + 1
-    while inicio_ano_epi(ano) > dia:
-        ano -= 1
-    return ano, (dia - inicio_ano_epi(ano)).days // 7 + 1
-
 
 HOJE = dt.date.today()
 ANO_ATUAL, SE_ATUAL = semana_epi(HOJE)
 print(f"hoje {HOJE} = SE {SE_ATUAL}/{ANO_ATUAL}")
 for a in ANOS:
-    print(
-        f"{a}: {semanas_no_ano(a)} semanas"
-        + (" (ano corrente)" if a == ANO_ATUAL else "")
-    )
+    print(f"{a}: {semanas_no_ano(a)} semanas" + (" (ano corrente)" if a == ANO_ATUAL else ""))
 
 # COMMAND ----------
 
@@ -176,43 +168,15 @@ for a in ANOS:
 
 
 def extrair(ano: int, geocode: int) -> dict:
-    ultima = semanas_no_ano(ano) if ano < ANO_ATUAL else SE_ATUAL
-    params = {
-        "geocode": geocode,
-        "disease": DOENCA,
-        "format": "json",
-        "ew_start": 1,
-        "ew_end": ultima,
-        "ey_start": ano,
-        "ey_end": ano,
-    }
-    r = chamar(params)
-    dados = r.json()
-    if not isinstance(dados, list):
-        raise TypeError(f"resposta não é lista: {str(dados)[:200]}")
+    r = chamar(parametros_api(geocode, DOENCA, ano, ANO_ATUAL, SE_ATUAL))
+    # conferir_resposta (src/infodengue_utils.py) levanta exceção se algo não bate: nada é gravado
+    conf = conferir_resposta(r.json(), ano, ANO_ATUAL, SE_ATUAL, ATRASO_MAX)
 
-    semanas = [linha["SE"] for linha in dados]
-    if len(semanas) != len(set(semanas)):
-        raise ValueError("semana repetida na resposta")
-    if any(se // 100 != ano for se in semanas):
-        raise ValueError("semana fora do ano pedido")
-
-    if ano < ANO_ATUAL:
-        esperado = semanas_no_ano(ano)
-    else:
-        maior = max(semanas) % 100 if semanas else 0
-        if SE_ATUAL - maior > ATRASO_MAX:
-            raise ValueError(f"dado defasado: última SE {maior}, hoje SE {SE_ATUAL}")
-        esperado = maior
-    numeros = sorted(se % 100 for se in semanas)
-    if numeros != list(range(1, esperado + 1)):
-        raise ValueError(f"esperado SE 1..{esperado}, recebido {len(semanas)} semanas")
-
-    destino = f"{LANDING}/ano={ano}/geocode={geocode}/alertcity.json"
+    destino = caminho_landing(LANDING, ano, geocode)
     os.makedirs(os.path.dirname(destino), exist_ok=True)
     with open(destino, "wb") as f:
         f.write(r.content)
-    return {"esperado": esperado, "recebido": len(semanas), "bytes": len(r.content)}
+    return {**conf, "bytes": len(r.content)}
 
 
 # COMMAND ----------

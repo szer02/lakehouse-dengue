@@ -1,0 +1,36 @@
+# CI: a cada push e pull request, confere estilo (ruff) e roda os testes (pytest).
+# Não usa segredo nem acessa o workspace Databricks: testa só as funções puras de src/.
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-e-testes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o uv (lê a versão do Python de .python-version)
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Instalar só lint + test (sem databricks-connect)
+        run: uv sync --locked --no-default-groups --group lint --group test
+
+      - name: Ruff (lint)
+        run: uv run --no-sync ruff check .
+
+      - name: Ruff (formatação)
+        run: uv run --no-sync ruff format --check .
+
+      - name: Pytest
+        run: uv run --no-sync pytest
